@@ -1,0 +1,36 @@
+{
+  "name": "lost-and-found-backend",
+  "version": "1.0.0",
+  "description": "REST API for Lost and Found Website (SMK Tri Ratna) with Node.js, Express.js, and MySQL",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "db:init": "node src/database/init.js",
+    "test:api": "node test/api.test.js"
+  },
+  "keywords": [
+    "lost-and-found",
+    "express",
+    "mysql",
+    "rest-api",
+    "jwt",
+    "smk-tri-ratna"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-validator": "^7.2.1",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "multer": "^1.4.5-lts.1",
+    "mysql2": "^3.12.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
