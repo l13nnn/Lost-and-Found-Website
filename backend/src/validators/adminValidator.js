@@ -5,8 +5,8 @@ const updateStatusValidator = [
     .trim()
     .notEmpty()
     .withMessage('Status barang is required.')
-    .isIn(['hilang', 'ditemukan', 'sudah_dikembalikan'])
-    .withMessage('Status barang must be either "hilang", "ditemukan", or "sudah_dikembalikan".')
+    .isIn(['hilang', 'ditemukan', 'sudah_dikembalikan', 'dikembalikan', 'belum_ditemukan', 'spam'])
+    .withMessage('Status barang must be either "hilang", "ditemukan", "dikembalikan", "sudah_dikembalikan", or "spam".')
 ];
 
 const updateUserValidator = [

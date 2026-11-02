@@ -73,12 +73,14 @@ export const UserMenu: React.FC = () => {
               ? (localStorage.getItem(`user_avatar_${userData.email}`) || (userData.id_user ? localStorage.getItem(`user_avatar_${userData.id_user}`) : null))
               : null;
             const resolvedAvatar = userData.foto_profil || latestCached?.avatarUrl || persistent || userData.avatarUrl || '';
-            setUser({
-              ...userData,
+            const updated = {
               ...latestCached,
+              ...userData,
               avatarUrl: resolvedAvatar,
               foto_profil: resolvedAvatar,
-            });
+            };
+            setUser(updated);
+            localStorage.setItem('user', JSON.stringify(updated));
           }
         } else if (!localUser && isMounted) {
           setUser({
@@ -122,7 +124,7 @@ export const UserMenu: React.FC = () => {
   }, [loadUserFromStorage]);
 
   const displayName = user?.nama_lengkap || 'Irene Djaya';
-  const roleName = user?.nama_role === 'admin' ? 'ADMIN' : 'SISWA';
+  const roleName = user?.nama_role?.toLowerCase() === 'admin' ? 'ADMIN' : 'SISWA';
   const avatarUrl = user?.avatarUrl;
 
   return (

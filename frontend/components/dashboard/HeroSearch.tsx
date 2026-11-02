@@ -73,7 +73,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
       <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-blue-400/20 blur-3xl pointer-events-none" />
       <div className="absolute -bottom-24 -left-24 w-80 h-80 rounded-full bg-indigo-500/20 blur-3xl pointer-events-none" />
 
-      <div className="relative z-10 max-w-4xl">
+      <div className="relative z-10 w-full">
         <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight">
           Ada barang yang hilang?
         </h1>

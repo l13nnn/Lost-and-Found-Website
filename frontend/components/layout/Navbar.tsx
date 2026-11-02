@@ -10,7 +10,7 @@ interface NavItem {
   href: string;
 }
 
-const NAV_ITEMS: NavItem[] = [
+const USER_NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', href: '/dashboard' },
   { label: 'Buat Laporan', href: '/buat-laporan' },
   { label: 'Cari Barang', href: '/cari-barang' },
@@ -18,9 +18,38 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Profil', href: '/profil' },
 ];
 
+const ADMIN_NAV_ITEMS: NavItem[] = [
+  { label: 'Dashboard Admin', href: '/dashboard' },
+  { label: 'Kelola Semua Laporan', href: '/dashboard#semua-laporan' },
+];
+
 export const Navbar: React.FC = () => {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  React.useEffect(() => {
+    const checkRole = () => {
+      try {
+        const cached = localStorage.getItem('user');
+        if (cached) {
+          const u = JSON.parse(cached);
+          setIsAdmin(u?.nama_role?.toLowerCase() === 'admin');
+        }
+      } catch {}
+    };
+
+    checkRole();
+    window.addEventListener('userProfileUpdated', checkRole);
+    window.addEventListener('storage', checkRole);
+
+    return () => {
+      window.removeEventListener('userProfileUpdated', checkRole);
+      window.removeEventListener('storage', checkRole);
+    };
+  }, []);
+
+  const navItems = isAdmin ? ADMIN_NAV_ITEMS : USER_NAV_ITEMS;
 
   return (
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-100">
@@ -53,7 +82,7 @@ export const Navbar: React.FC = () => {
             </Link>
 
             <nav className="hidden md:flex items-center gap-1">
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const isActive = pathname === item.href;
                 return (
                   <Link
@@ -123,7 +152,7 @@ export const Navbar: React.FC = () => {
             <UserMenu />
           </div>
 
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const isActive = pathname === item.href;
             return (
               <Link

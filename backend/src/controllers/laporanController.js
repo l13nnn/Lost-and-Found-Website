@@ -5,7 +5,7 @@ const { successResponse, errorResponse } = require('../utils/response');
 
 const removeFile = (filePath) => {
   if (!filePath) return;
-  const fullPath = path.join(__dirname, '../../', filePath.replace(/^\
+  const fullPath = path.join(__dirname, '../../', filePath.replace(/^[/\\]/, ''));
   if (fs.existsSync(fullPath)) {
     try {
       fs.unlinkSync(fullPath);
