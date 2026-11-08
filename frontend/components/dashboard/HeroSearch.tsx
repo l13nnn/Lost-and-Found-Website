@@ -144,4 +144,3 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
 };
 
 export default HeroSearch;
-

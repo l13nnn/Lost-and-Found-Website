@@ -66,14 +66,47 @@ const INITIAL_ADMIN_REPORTS: AdminReport[] = [
   },
 ];
 
+const getImageUrl = (path?: string | null) => {
+  if (!path) return null;
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) {
+    return path;
+  }
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+  const serverBase = apiBase.replace(/\/api\/?$/, '');
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  return `${serverBase}${cleanPath}`;
+};
+
+const AdminReportThumbnail: React.FC<{ src?: string | null; alt: string }> = ({ src, alt }) => {
+  const [error, setError] = useState(false);
+  const imageUrl = getImageUrl(src);
+
+  if (!imageUrl || error) {
+    return (
+      <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-400 flex items-center justify-center shrink-0 border border-gray-100/80">
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-10 h-10 rounded-xl overflow-hidden border border-gray-100 shrink-0 bg-gray-50 flex items-center justify-center">
+      <img
+        src={imageUrl}
+        alt={alt}
+        onError={() => setError(true)}
+        className="w-full h-full object-cover"
+      />
+    </div>
+  );
+};
+
 export const AdminDashboardContent: React.FC = () => {
   const [reports, setReports] = useState<AdminReport[]>(INITIAL_ADMIN_REPORTS);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
-
+  const [adminName, setAdminName] = useState('Administrator');
   const [activeDropdownId, setActiveDropdownId] = useState<string | number | null>(null);
-  const [deleteCandidate, setDeleteCandidate] = useState<AdminReport | null>(null);
   const [toast, setToast] = useState<{ title: string; message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -99,6 +132,14 @@ export const AdminDashboardContent: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
+    try {
+      const cached = localStorage.getItem('user');
+      if (cached) {
+        const u = JSON.parse(cached);
+        if (u?.nama_lengkap) setAdminName(u.nama_lengkap);
+      }
+    } catch { }
+
     const fetchAdminReports = async () => {
       try {
         const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -175,26 +216,6 @@ export const AdminDashboardContent: React.FC = () => {
     }
   };
 
-  const filteredReports = useMemo(() => {
-    if (!searchQuery.trim()) return reports;
-    const query = searchQuery.toLowerCase().trim();
-    return reports.filter((r) => {
-      return (
-        r.id_display.toLowerCase().includes(query) ||
-        String(r.id).toLowerCase().includes(query) ||
-        r.nama_barang.toLowerCase().includes(query) ||
-        r.nama_pelapor.toLowerCase().includes(query) ||
-        r.status_barang.toLowerCase().includes(query)
-      );
-    });
-  }, [reports, searchQuery]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredReports.length / itemsPerPage));
-  const paginatedReports = useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return filteredReports.slice(start, start + itemsPerPage);
-  }, [filteredReports, currentPage, itemsPerPage]);
-
   const handleUpdateStatus = async (reportId: string | number, newStatus: string) => {
     setActiveDropdownId(null);
 
@@ -202,9 +223,16 @@ export const AdminDashboardContent: React.FC = () => {
       prev.map((r) => (r.id === reportId ? { ...r, status_barang: newStatus } : r))
     );
 
+    const labelMap: Record<string, string> = {
+      hilang: 'Hilang',
+      ditemukan: 'Ditemukan',
+      sudah_dikembalikan: 'Sudah Dikembalikan',
+      spam: 'Spam',
+    };
+
     showToast(
       'Status Diperbarui',
-      `Status laporan #${reportId} berhasil diubah menjadi ${newStatus}.`,
+      `Status laporan #${reportId} berhasil diubah menjadi "${labelMap[newStatus] || newStatus}".`,
       'success'
     );
 
@@ -223,36 +251,6 @@ export const AdminDashboardContent: React.FC = () => {
       }
     } catch (err) {
       console.error('Failed to sync status update to backend:', err);
-    }
-  };
-
-  const handleDeleteReport = async () => {
-    if (!deleteCandidate) return;
-    const targetId = deleteCandidate.id;
-    const targetName = deleteCandidate.nama_barang;
-
-    setReports((prev) => prev.filter((r) => r.id !== targetId));
-    setDeleteCandidate(null);
-
-    showToast(
-      'Laporan Dihapus',
-      `Laporan "${targetName}" berhasil dihapus dari sistem.`,
-      'info'
-    );
-
-    try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-      if (token) {
-        const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
-        await fetch(`${apiBase}/admin/laporan/${targetId}`, {
-          method: 'DELETE',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-      }
-    } catch (err) {
-      console.error('Failed to delete report on backend:', err);
     }
   };
 
@@ -282,8 +280,42 @@ export const AdminDashboardContent: React.FC = () => {
     link.click();
     document.body.removeChild(link);
 
-    showToast('Ekspor Berhasil', 'File laporan CSV berhasil diunduh ke perangkat Anda.', 'success');
+    showToast('Ekspor Berhasil', 'File laporan CSV berhasil diunduh.', 'success');
   };
+
+  const totalCount = reports.length;
+  const hilangCount = reports.filter((r) => r.status_barang === 'hilang' || r.status_barang === 'belum_ditemukan').length;
+  const ditemukanCount = reports.filter((r) => r.status_barang === 'ditemukan').length;
+  const dikembalikanCount = reports.filter(
+    (r) => r.status_barang === 'sudah_dikembalikan' || r.status_barang === 'dikembalikan'
+  ).length;
+  const spamCount = reports.filter((r) => r.status_barang === 'spam').length;
+
+  const recoveryRate = totalCount > 0 ? Math.round(((ditemukanCount + dikembalikanCount) / totalCount) * 100) : 0;
+
+  const categoryCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    reports.forEach((r) => {
+      const cat = r.kategori || 'Lainnya';
+      map[cat] = (map[cat] || 0) + 1;
+    });
+    return Object.entries(map).sort((a, b) => b[1] - a[1]);
+  }, [reports]);
+
+  const locationCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    reports.forEach((r) => {
+      const loc = r.lokasi_kejadian?.trim();
+      if (loc) {
+        map[loc] = (map[loc] || 0) + 1;
+      }
+    });
+    return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  }, [reports]);
+
+  const recentReports = useMemo(() => {
+    return reports.slice(0, 5);
+  }, [reports]);
 
   const renderStatusBadge = (status: string) => {
     const s = status.toLowerCase();
@@ -333,10 +365,10 @@ export const AdminDashboardContent: React.FC = () => {
         <div className="fixed top-20 right-6 z-50 max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-center gap-3 transition-all">
           <div
             className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${toast.type === 'success'
-                ? 'bg-emerald-50 text-emerald-600'
-                : toast.type === 'error'
-                  ? 'bg-rose-50 text-rose-600'
-                  : 'bg-blue-50 text-blue-600'
+              ? 'bg-emerald-50 text-emerald-600'
+              : toast.type === 'error'
+                ? 'bg-rose-50 text-rose-600'
+                : 'bg-blue-50 text-blue-600'
               }`}
           >
             {toast.type === 'success' ? (
@@ -368,30 +400,45 @@ export const AdminDashboardContent: React.FC = () => {
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
-            Dashboard Pengelolaan Admin
+            Selamat Datang, {adminName}
           </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Selamat datang kembali di panel kontrol utama Lost &amp; Found.
+          <p className="mt-1 text-sm text-gray-500 max-w-2xl">
+            Pantau statistik penanganan barang yang hilang &amp; barang yang ditemukan di SMK Tri Ratna secara ringkas dan terstruktur.
           </p>
         </div>
 
-        <button
-          onClick={handleExportCSV}
-          type="button"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-medium shadow-xs transition-all active:scale-[0.98] cursor-pointer"
-        >
-          <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <span>Ekspor Laporan</span>
-        </button>
+        <div className="flex items-center gap-3 flex-wrap">
+          <Link
+            href="/kelola-laporan"
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+            </svg>
+            <span>Buka Kelola Semua Laporan</span>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </Link>
+
+          <button
+            onClick={handleExportCSV}
+            type="button"
+            className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold shadow-xs transition-colors cursor-pointer"
+          >
+            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>Ekspor CSV</span>
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-5 hover:shadow-md transition-shadow">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
@@ -399,15 +446,16 @@ export const AdminDashboardContent: React.FC = () => {
           </div>
           <div>
             <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">
-              TOTAL LAPORAN MASUK
+              TOTAL LAPORAN
             </span>
-            <span className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-1 block">
-              {reports.length}
+            <span className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-0.5 block">
+              {totalCount}
             </span>
+            <span className="text-xs text-gray-500">Laporan tersimpan</span>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-5 hover:shadow-md transition-shadow">
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="9" strokeWidth="2" strokeLinecap="round" />
@@ -418,13 +466,14 @@ export const AdminDashboardContent: React.FC = () => {
             <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">
               BARANG HILANG
             </span>
-            <span className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-1 block">
-              {reports.filter((r) => r.status_barang === 'hilang' || r.status_barang === 'belum_ditemukan').length}
+            <span className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-0.5 block">
+              {hilangCount}
             </span>
+            <span className="text-xs text-amber-600 font-medium">Perlu dicari</span>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-5 hover:shadow-md transition-shadow">
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -432,245 +481,321 @@ export const AdminDashboardContent: React.FC = () => {
           </div>
           <div>
             <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">
-              BARANG DITEMUKAN
+              DITEMUKAN / KEMBALI
             </span>
-            <span className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-1 block">
-              {reports.filter((r) => r.status_barang === 'ditemukan' || r.status_barang === 'sudah_dikembalikan' || r.status_barang === 'dikembalikan').length}
+            <span className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-0.5 block">
+              {ditemukanCount + dikembalikanCount}
             </span>
+            <span className="text-xs text-emerald-600 font-medium">{dikembalikanCount} sudah kembali</span>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
+          <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+            </svg>
+          </div>
+          <div>
+            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">
+              RECOVERY RATE
+            </span>
+            <span className="text-2xl sm:text-3xl font-extrabold text-indigo-600 mt-0.5 block">
+              {recoveryRate}%
+            </span>
+            <span className="text-xs text-gray-500">Tingkat keberhasilan</span>
           </div>
         </div>
       </div>
 
-      <section id="semua-laporan" className="space-y-4 scroll-mt-24">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <h2 className="text-lg sm:text-xl font-bold text-gray-900 tracking-tight">
-            Daftar Semua Laporan Masuk
-          </h2>
-
-          <div className="relative w-full sm:w-80">
-            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-xs space-y-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-gray-900">
+                Distribusi Status Laporan
+              </h2>
             </div>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
-              placeholder="Cari ID, Pelapor, atau Nama Barang"
-              className="w-full bg-white border border-gray-200 rounded-xl pl-10 pr-4 py-2 text-sm text-gray-900 placeholder-gray-400 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+            <span className="text-xs font-semibold text-gray-500 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-100">
+              Total: {totalCount}
+            </span>
+          </div>
+
+          <div className="w-full h-3.5 bg-gray-100 rounded-full overflow-hidden flex shadow-inner">
+            <div
+              style={{ width: `${totalCount > 0 ? (hilangCount / totalCount) * 100 : 0}%` }}
+              className="bg-amber-400 h-full transition-all"
+              title={`Hilang: ${hilangCount}`}
+            />
+            <div
+              style={{ width: `${totalCount > 0 ? (ditemukanCount / totalCount) * 100 : 0}%` }}
+              className="bg-emerald-500 h-full transition-all"
+              title={`Ditemukan: ${ditemukanCount}`}
+            />
+            <div
+              style={{ width: `${totalCount > 0 ? (dikembalikanCount / totalCount) * 100 : 0}%` }}
+              className="bg-blue-500 h-full transition-all"
+              title={`Dikembalikan: ${dikembalikanCount}`}
+            />
+            <div
+              style={{ width: `${totalCount > 0 ? (spamCount / totalCount) * 100 : 0}%` }}
+              className="bg-rose-500 h-full transition-all"
+              title={`Spam: ${spamCount}`}
             />
           </div>
+
+          <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="p-3 rounded-2xl bg-amber-50/60 border border-amber-100/60 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                <span className="text-xs font-semibold text-amber-900">Barang Hilang</span>
+              </div>
+              <span className="text-sm font-bold text-amber-900">{hilangCount}</span>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-100/60 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                <span className="text-xs font-semibold text-emerald-900">Ditemukan</span>
+              </div>
+              <span className="text-sm font-bold text-emerald-900">{ditemukanCount}</span>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-blue-50/60 border border-blue-100/60 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                <span className="text-xs font-semibold text-blue-900">Dikembalikan</span>
+              </div>
+              <span className="text-sm font-bold text-blue-900">{dikembalikanCount}</span>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-rose-50/60 border border-rose-100/60 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                <span className="text-xs font-semibold text-rose-900">Spam</span>
+              </div>
+              <span className="text-sm font-bold text-rose-900">{spamCount}</span>
+            </div>
+          </div>
         </div>
 
-        <div className="bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-gray-100 bg-gray-50/40 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
-                  <th className="py-4 px-6 w-24">ID</th>
-                  <th className="py-4 px-6">Nama Barang</th>
-                  <th className="py-4 px-6">Pelapor</th>
-                  <th className="py-4 px-6">Tanggal</th>
-                  <th className="py-4 px-6">Status</th>
-                  <th className="py-4 px-6 text-right">Aksi</th>
+        {/* Hotspots & Categories */}
+        <div className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-xs space-y-5">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900">
+              Titik Lokasi Rawan &amp; Kategori
+            </h2>
+            <p className="text-xs text-gray-400 mt-0.5">Area yang paling sering dilaporkan kehilangan/penemuan</p>
+          </div>
+
+          {/* Locations */}
+          <div>
+            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-2.5">
+              LOKASI PALING BANYAK KEJADIAN
+            </span>
+            <div className="space-y-2">
+              {locationCounts.length === 0 ? (
+                <p className="text-xs text-gray-400">Belum ada data lokasi.</p>
+              ) : (
+                locationCounts.map(([loc, count]) => (
+                  <div key={loc} className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-gray-700 flex items-center gap-1.5">
+                      <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      </svg>
+                      {loc}
+                    </span>
+                    <span className="font-bold text-gray-900 bg-gray-50 px-2 py-0.5 rounded border border-gray-100">
+                      {count} Laporan
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-gray-100 pt-4">
+            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-2.5">
+              KATEGORI BARANG POPULER
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {categoryCounts.map(([cat, count]) => (
+                <span
+                  key={cat}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-50 border border-gray-200/70 text-xs font-medium text-gray-700"
+                >
+                  <span>{cat}</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                  <span className="font-bold text-blue-600">{count}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-3xl border border-gray-100 shadow-xs overflow-hidden">
+        <div className="p-6 sm:p-7 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900 tracking-tight">
+              Aktivitas Laporan Masuk Terbaru
+            </h2>
+            <p className="text-xs text-gray-500 mt-0.5">
+              5 laporan terakhir yang tercatat dalam sistem.
+            </p>
+          </div>
+
+          <Link
+            href="/kelola-laporan"
+            className="inline-flex items-center gap-2 text-sm font-bold text-blue-600 hover:text-blue-700 hover:underline"
+          >
+            <span>Lihat Semua Laporan ({reports.length} Total)</span>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+            </svg>
+          </Link>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-gray-100 bg-gray-50/60 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                <th className="py-3.5 px-6 w-20">ID</th>
+                <th className="py-3.5 px-6">Nama Barang</th>
+                <th className="py-3.5 px-6">Pelapor</th>
+                <th className="py-3.5 px-6">Lokasi</th>
+                <th className="py-3.5 px-6">Tanggal</th>
+                <th className="py-3.5 px-6">Status</th>
+                <th className="py-3.5 px-6 text-right">Aksi Cepat</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-gray-100 text-sm">
+              {recentReports.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-gray-400">
+                    Belum ada laporan masuk.
+                  </td>
                 </tr>
-              </thead>
-
-              <tbody className="divide-y divide-gray-100 text-sm">
-                {paginatedReports.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-gray-400">
-                      Tidak ada laporan yang cocok dengan pencarian.
+              ) : (
+                recentReports.map((report) => (
+                  <tr key={report.id} className="hover:bg-gray-50/70 transition-colors">
+                    <td className="py-4 px-6 font-mono text-xs font-semibold text-gray-400">
+                      {report.id_display}
                     </td>
-                  </tr>
-                ) : (
-                  paginatedReports.map((report) => (
-                    <tr
-                      key={report.id}
-                      className="hover:bg-gray-50/70 transition-colors group"
-                    >
-                      <td className="py-4 px-6 font-mono text-sm text-gray-400">
-                        {report.id_display}
-                      </td>
 
-                      <td className="py-4 px-6 font-semibold text-gray-900">
-                        <Link
-                          href={`/barang/${report.id}`}
-                          className="hover:text-blue-600 hover:underline transition-colors block"
-                        >
-                          {report.nama_barang}
-                        </Link>
-                      </td>
+                    <td className="py-4 px-6">
+                      <div className="flex items-center gap-3">
+                        <AdminReportThumbnail src={report.foto_barang} alt={report.nama_barang} />
+                        <div>
+                          <Link
+                            href={`/barang/${report.id}`}
+                            className="font-bold text-gray-900 hover:text-blue-600 transition-colors block"
+                          >
+                            {report.nama_barang}
+                          </Link>
+                          <span className="text-[11px] text-gray-400 block">
+                            {report.kategori || 'Umum'}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
 
-                      <td className="py-4 px-6 text-gray-700">
-                        {report.nama_pelapor}
-                      </td>
+                    <td className="py-4 px-6 font-medium text-gray-700">
+                      {report.nama_pelapor}
+                    </td>
 
-                      <td className="py-4 px-6 text-gray-400">
-                        {formatDate(report.tanggal_kejadian)}
-                      </td>
+                    <td className="py-4 px-6 text-xs text-gray-500">
+                      {report.lokasi_kejadian || '-'}
+                    </td>
 
-                      <td className="py-4 px-6">
-                        {renderStatusBadge(report.status_barang)}
-                      </td>
+                    <td className="py-4 px-6 text-xs text-gray-500 whitespace-nowrap">
+                      {formatDate(report.tanggal_kejadian)}
+                    </td>
 
-                      <td className="py-4 px-6 text-right">
-                        <div className="relative inline-flex items-center justify-end gap-2">
-                          <div className="relative">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setActiveDropdownId(
-                                  activeDropdownId === report.id ? null : report.id
-                                )
-                              }
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                            >
-                              <span>Ubah Status</span>
-                              <svg
-                                className={`w-3.5 h-3.5 text-gray-400 transition-transform ${activeDropdownId === report.id ? 'rotate-180' : ''
-                                  }`}
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                              </svg>
-                            </button>
+                    <td className="py-4 px-6 whitespace-nowrap">
+                      {renderStatusBadge(report.status_barang)}
+                    </td>
 
-                            {activeDropdownId === report.id && (
-                              <div
-                                ref={dropdownRef}
-                                className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-lg border border-gray-100 py-1.5 z-30 animate-fadeIn"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(report.id, 'hilang')}
-                                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50 flex items-center gap-2"
-                                >
-                                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                                  Hilang
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(report.id, 'ditemukan')}
-                                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 flex items-center gap-2"
-                                >
-                                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                                  Ditemukan
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(report.id, 'sudah_dikembalikan')}
-                                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 flex items-center gap-2"
-                                >
-                                  <span className="w-2 h-2 rounded-full bg-blue-500" />
-                                  Sudah Dikembalikan
-                                </button>
-                              </div>
-                            )}
-                          </div>
-
+                    <td className="py-4 px-6 text-right whitespace-nowrap">
+                      <div className="relative inline-flex items-center justify-end gap-2">
+                        <div className="relative">
                           <button
                             type="button"
-                            onClick={() => setDeleteCandidate(report)}
-                            title="Hapus Laporan"
-                            className="p-1.5 rounded-lg border border-rose-200/70 bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors cursor-pointer"
+                            onClick={() =>
+                              setActiveDropdownId(activeDropdownId === report.id ? null : report.id)
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                           >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                              />
+                            <span>Status</span>
+                            <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                             </svg>
                           </button>
+
+                          {activeDropdownId === report.id && (
+                            <div
+                              ref={dropdownRef}
+                              className="absolute right-0 mt-1 w-44 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-30 animate-fadeIn text-left"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(report.id, 'hilang')}
+                                className="w-full text-left px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 flex items-center gap-2 cursor-pointer"
+                              >
+                                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                                Hilang
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(report.id, 'ditemukan')}
+                                className="w-full text-left px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                              >
+                                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                Ditemukan
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(report.id, 'sudah_dikembalikan')}
+                                className="w-full text-left px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 flex items-center gap-2 cursor-pointer"
+                              >
+                                <span className="w-2 h-2 rounded-full bg-blue-500" />
+                                Dikembalikan
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
 
-          <div className="px-6 py-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <span className="text-xs text-gray-400">
-              Menampilkan {filteredReports.length > 0 ? paginatedReports.length : 0} dari{' '}
-              <span className="font-semibold text-gray-700">{filteredReports.length}</span> Laporan
-            </span>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={currentPage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="px-3.5 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-medium shadow-xs disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-              >
-                Sebelumnya
-              </button>
-              <button
-                type="button"
-                disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3.5 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-medium shadow-xs disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-              >
-                Selanjutnya
-              </button>
-            </div>
-          </div>
+                        <Link
+                          href={`/barang/${report.id}`}
+                          className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-semibold transition-colors"
+                        >
+                          Detail
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-      </section>
 
-      {deleteCandidate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                />
-              </svg>
-            </div>
-
-            <div>
-              <h3 className="text-lg font-bold text-gray-900">Hapus Laporan?</h3>
-              <p className="text-sm text-gray-500 mt-1">
-                Apakah Anda yakin ingin menghapus laporan{' '}
-                <span className="font-semibold text-gray-800">
-                  &quot;{deleteCandidate.nama_barang}&quot;
-                </span>{' '}
-                ({deleteCandidate.id_display})? Tindakan ini permanen dan tidak dapat dibatalkan.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeleteCandidate(null)}
-                className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 text-sm font-semibold hover:bg-gray-50 transition-colors"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteReport}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-md transition-colors"
-              >
-                Hapus Sekarang
-              </button>
-            </div>
-          </div>
+        <div className="p-4 sm:p-5 bg-gradient-to-r from-blue-50/60 via-indigo-50/40 to-transparent border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+          <span className="text-gray-600">
+            Butuh mencari berdasarkan kriteria tertentu, filter status, moderasi, atau menghapus laporan?
+          </span>
+          <Link
+            href="/kelola-laporan"
+            className="inline-flex items-center gap-1.5 font-bold text-blue-600 hover:text-blue-700 hover:underline shrink-0"
+          >
+            <span>Buka Halaman Kelola Semua Laporan</span>
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+            </svg>
+          </Link>
         </div>
-      )}
+      </div>
     </div>
   );
 };
