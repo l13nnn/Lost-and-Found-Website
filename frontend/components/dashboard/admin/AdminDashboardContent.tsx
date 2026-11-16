@@ -16,6 +16,23 @@ export interface AdminReport {
   foto_barang?: string;
 }
 
+export interface DashboardClaimItem {
+  id_klaim: number | string;
+  id_laporan: number | string;
+  nomor_tiket: string;
+  nama_pengklaim: string;
+  kontak_pengklaim: string;
+  pesan_klaim: string;
+  status_klaim: 'menunggu' | 'diverifikasi' | 'selesai' | 'ditolak' | string;
+  catatan_admin?: string | null;
+  created_at: string;
+  nama_barang: string;
+  kategori?: string;
+  lokasi_kejadian?: string;
+  foto_barang?: string | null;
+  deskripsi_barang?: string;
+}
+
 const INITIAL_ADMIN_REPORTS: AdminReport[] = [
   {
     id: 5,
@@ -66,6 +83,40 @@ const INITIAL_ADMIN_REPORTS: AdminReport[] = [
   },
 ];
 
+const INITIAL_CLAIMS: DashboardClaimItem[] = [
+  {
+    id_klaim: 1,
+    id_laporan: 3,
+    nomor_tiket: 'TKT-20261116-3-4819',
+    nama_pengklaim: 'Budi Santoso',
+    kontak_pengklaim: '081234567890',
+    pesan_klaim: 'Dompet hitam kulit ada stiker logo Tri Ratna di bagian dalam dan kartu pelajar atas nama Budi Santoso.',
+    status_klaim: 'menunggu',
+    created_at: '2026-11-16T08:30:00Z',
+    nama_barang: 'Dompet',
+    kategori: 'Dompet & Tas',
+    lokasi_kejadian: 'Kantin',
+    foto_barang: '/uploads/item-download-1791517156388-154722678.jpg',
+    deskripsi_barang: 'Dompet warna hitam',
+  },
+  {
+    id_klaim: 2,
+    id_laporan: 4,
+    nomor_tiket: 'TKT-20261115-4-9124',
+    nama_pengklaim: 'Siti Rahma',
+    kontak_pengklaim: '085712345678',
+    pesan_klaim: 'Gantungan kunci karakter anime One Piece (Zoro) dengan ring warna perak agak lecet di sudut.',
+    status_klaim: 'diverifikasi',
+    catatan_admin: 'Ciri gantungan kunci sesuai dengan foto fisik barang di ruang piket.',
+    created_at: '2026-11-15T13:15:00Z',
+    nama_barang: 'Gantungan Kunci',
+    kategori: 'Kunci & Aksesoris',
+    lokasi_kejadian: 'Kelas',
+    foto_barang: '/uploads/item-images-1791517569795-620292051.jpg',
+    deskripsi_barang: 'Gantungan kunci',
+  },
+];
+
 const getImageUrl = (path?: string | null) => {
   if (!path) return null;
   if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) {
@@ -105,9 +156,19 @@ const AdminReportThumbnail: React.FC<{ src?: string | null; alt: string }> = ({ 
 
 export const AdminDashboardContent: React.FC = () => {
   const [reports, setReports] = useState<AdminReport[]>(INITIAL_ADMIN_REPORTS);
+  const [claims, setClaims] = useState<DashboardClaimItem[]>(INITIAL_CLAIMS);
   const [adminName, setAdminName] = useState('Administrator');
   const [activeDropdownId, setActiveDropdownId] = useState<string | number | null>(null);
   const [toast, setToast] = useState<{ title: string; message: string; type: 'success' | 'error' | 'info' } | null>(null);
+
+  // Quick ticket search state
+  const [quickTicketCode, setQuickTicketCode] = useState('');
+  const [quickLookupError, setQuickLookupError] = useState('');
+  const [selectedClaim, setSelectedClaim] = useState<DashboardClaimItem | null>(null);
+  const [modalStatus, setModalStatus] = useState<string>('menunggu');
+  const [modalAdminNote, setModalAdminNote] = useState<string>('');
+  const [modalSyncLaporan, setModalSyncLaporan] = useState<boolean>(true);
+  const [isUpdatingClaim, setIsUpdatingClaim] = useState<boolean>(false);
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -195,7 +256,31 @@ export const AdminDashboardContent: React.FC = () => {
       }
     };
 
+    const fetchClaims = async () => {
+      try {
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+        if (token) {
+          const res = await fetch(`${apiBase}/admin/klaim?limit=10&sortBy=created_at&sortOrder=DESC`, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+          });
+          if (res.ok) {
+            const json = await res.json();
+            const list = json?.data?.data || json?.data;
+            if (isMounted && Array.isArray(list) && list.length > 0) {
+              setClaims(list);
+            }
+          }
+        }
+      } catch (err) {
+        console.log('Using initial claims for Admin Dashboard');
+      }
+    };
+
     fetchAdminReports();
+    fetchClaims();
+
     return () => {
       isMounted = false;
     };
@@ -283,16 +368,92 @@ export const AdminDashboardContent: React.FC = () => {
     showToast('Ekspor Berhasil', 'File laporan CSV berhasil diunduh.', 'success');
   };
 
+  // Quick ticket search
+  const handleQuickVerifySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setQuickLookupError('');
+    const code = quickTicketCode.trim();
+    if (!code) {
+      setQuickLookupError('Ketik atau tempelkan nomor tiket terlebih dahulu.');
+      return;
+    }
+    const found = claims.find((c) => c.nomor_tiket.toLowerCase() === code.toLowerCase());
+    if (found) {
+      openClaimModal(found);
+      setQuickTicketCode('');
+    } else {
+      setQuickLookupError(`Tiket "${code}" tidak ditemukan pada daftar klaim saat ini.`);
+    }
+  };
+
+  const openClaimModal = (claim: DashboardClaimItem) => {
+    setSelectedClaim(claim);
+    setModalStatus(claim.status_klaim);
+    setModalAdminNote(claim.catatan_admin || '');
+    setModalSyncLaporan(true);
+  };
+
+  const handleSaveClaimVerification = async () => {
+    if (!selectedClaim) return;
+    setIsUpdatingClaim(true);
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+
+      if (token) {
+        await fetch(`${apiBase}/admin/klaim/${selectedClaim.id_klaim}/status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            status_klaim: modalStatus,
+            catatan_admin: modalAdminNote.trim() || undefined,
+            sync_laporan: modalSyncLaporan,
+          }),
+        });
+      }
+
+      setClaims((prev) =>
+        prev.map((c) =>
+          c.id_klaim === selectedClaim.id_klaim
+            ? {
+                ...c,
+                status_klaim: modalStatus,
+                catatan_admin: modalAdminNote.trim() || undefined,
+              }
+            : c
+        )
+      );
+
+      if ((modalStatus === 'selesai' || modalStatus === 'diverifikasi') && modalSyncLaporan) {
+        setReports((prev) =>
+          prev.map((r) =>
+            r.id === selectedClaim.id_laporan ? { ...r, status_barang: 'dikembalikan' } : r
+          )
+        );
+      }
+
+      showToast('Verifikasi Berhasil', `Status tiket #${selectedClaim.nomor_tiket} berhasil diperbarui.`, 'success');
+      setSelectedClaim(null);
+    } catch {
+      showToast('Gagal', 'Terjadi kesalahan saat menyimpan verifikasi.', 'error');
+    } finally {
+      setIsUpdatingClaim(false);
+    }
+  };
+
+  // Metrics
   const totalCount = reports.length;
   const hilangCount = reports.filter((r) => r.status_barang === 'hilang' || r.status_barang === 'belum_ditemukan').length;
   const ditemukanCount = reports.filter((r) => r.status_barang === 'ditemukan').length;
   const dikembalikanCount = reports.filter(
     (r) => r.status_barang === 'sudah_dikembalikan' || r.status_barang === 'dikembalikan'
   ).length;
-  const spamCount = reports.filter((r) => r.status_barang === 'spam').length;
+  const pendingClaimsCount = claims.filter((c) => c.status_klaim === 'menunggu').length;
 
-  const recoveryRate = totalCount > 0 ? Math.round(((ditemukanCount + dikembalikanCount) / totalCount) * 100) : 0;
-
+  // Category breakdown
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {};
     reports.forEach((r) => {
@@ -302,6 +463,7 @@ export const AdminDashboardContent: React.FC = () => {
     return Object.entries(map).sort((a, b) => b[1] - a[1]);
   }, [reports]);
 
+  // Location breakdown
   const locationCounts = useMemo(() => {
     const map: Record<string, number> = {};
     reports.forEach((r) => {
@@ -313,6 +475,7 @@ export const AdminDashboardContent: React.FC = () => {
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 4);
   }, [reports]);
 
+  // 5 Most Recent reports
   const recentReports = useMemo(() => {
     return reports.slice(0, 5);
   }, [reports]);
@@ -335,14 +498,6 @@ export const AdminDashboardContent: React.FC = () => {
         </span>
       );
     }
-    if (s === 'spam') {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200/60 shadow-xs">
-          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-          Spam
-        </span>
-      );
-    }
     if (s === 'dikembalikan' || s === 'sudah_dikembalikan') {
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/60 shadow-xs">
@@ -361,15 +516,17 @@ export const AdminDashboardContent: React.FC = () => {
 
   return (
     <div className="space-y-8 animate-fadeIn">
+      {/* Toast Notification */}
       {toast && (
         <div className="fixed top-20 right-6 z-50 max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-center gap-3 transition-all">
           <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-600'
-              : toast.type === 'error'
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              toast.type === 'success'
+                ? 'bg-emerald-50 text-emerald-600'
+                : toast.type === 'error'
                 ? 'bg-rose-50 text-rose-600'
                 : 'bg-blue-50 text-blue-600'
-              }`}
+            }`}
           >
             {toast.type === 'success' ? (
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -400,17 +557,33 @@ export const AdminDashboardContent: React.FC = () => {
         </div>
       )}
 
+      {/* Top Welcome Banner */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
             Selamat Datang, {adminName}
           </h1>
           <p className="mt-1 text-sm text-gray-500 max-w-2xl">
-            Pantau statistik penanganan barang yang hilang &amp; barang yang ditemukan di SMK Tri Ratna secara ringkas dan terstruktur.
+            Pantau statistik laporan barang dan verifikasi kode tiket pengambilan dari siswa secara langsung.
           </p>
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
+          <Link
+            href="/kelola-klaim"
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold shadow-md shadow-amber-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+            <span>Verifikasi Tiket Klaim</span>
+            {pendingClaimsCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-white text-amber-600 text-xs font-extrabold">
+                {pendingClaimsCount}
+              </span>
+            )}
+          </Link>
+
           <Link
             href="/kelola-laporan"
             className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
@@ -418,10 +591,7 @@ export const AdminDashboardContent: React.FC = () => {
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
             </svg>
-            <span>Buka Kelola Semua Laporan</span>
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
+            <span>Kelola Laporan</span>
           </Link>
 
           <button
@@ -437,7 +607,9 @@ export const AdminDashboardContent: React.FC = () => {
         </div>
       </div>
 
+      {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {/* Total Laporan */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -455,6 +627,7 @@ export const AdminDashboardContent: React.FC = () => {
           </div>
         </div>
 
+        {/* Barang Hilang */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -469,10 +642,11 @@ export const AdminDashboardContent: React.FC = () => {
             <span className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-0.5 block">
               {hilangCount}
             </span>
-            <span className="text-xs text-amber-600 font-medium">Perlu dicari</span>
+            <span className="text-xs text-amber-600 font-medium">Belum ditemukan</span>
           </div>
         </div>
 
+        {/* Barang Ditemukan */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -490,25 +664,183 @@ export const AdminDashboardContent: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+        {/* Tiket Klaim Menunggu */}
+        <Link
+          href="/kelola-klaim"
+          className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-amber-200/80 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow group"
+        >
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
             </svg>
           </div>
           <div>
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">
-              RECOVERY RATE
+            <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider block">
+              KLAIM MENUNGGU
             </span>
-            <span className="text-2xl sm:text-3xl font-extrabold text-indigo-600 mt-0.5 block">
-              {recoveryRate}%
+            <span className="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-0.5 block">
+              {pendingClaimsCount}
             </span>
-            <span className="text-xs text-gray-500">Tingkat keberhasilan</span>
+            <span className="text-xs text-blue-600 font-semibold group-hover:underline">
+              Periksa &amp; Verifikasi →
+            </span>
           </div>
+        </Link>
+      </div>
+
+      {/* Quick Lookup Bar for Ticket Code */}
+      <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 rounded-3xl p-6 text-white shadow-md">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold text-blue-200 mb-1">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+              <span>Verifikasi Cepat di Ruang Guru / TU</span>
+            </div>
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight">
+              Pemeriksaan Langsung Nomor Tiket Siswa
+            </h2>
+            <p className="text-xs text-blue-100 mt-0.5">
+              Ketik atau tempelkan nomor tiket (contoh: <code>TKT-20261116-...</code>) yang dibawa siswa saat mengambil barang.
+            </p>
+          </div>
+
+          <form onSubmit={handleQuickVerifySubmit} className="flex w-full md:w-auto items-center gap-2">
+            <input
+              type="text"
+              value={quickTicketCode}
+              onChange={(e) => {
+                setQuickTicketCode(e.target.value);
+                if (quickLookupError) setQuickLookupError('');
+              }}
+              placeholder="Nomor Tiket (TKT-...)"
+              className="w-full md:w-64 bg-white text-gray-900 rounded-xl px-3.5 py-2.5 text-xs font-mono placeholder:font-sans placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-white/40 shadow-xs"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold transition-all shadow-xs shrink-0 cursor-pointer"
+            >
+              Cek Tiket
+            </button>
+          </form>
+        </div>
+
+        {quickLookupError && (
+          <p className="text-xs text-rose-200 mt-2 font-medium">
+            ⚠️ {quickLookupError}
+          </p>
+        )}
+      </div>
+
+      {/* Incoming Claims Section */}
+      <div className="bg-white rounded-3xl border border-gray-100 shadow-xs overflow-hidden">
+        <div className="p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg sm:text-xl font-bold text-gray-900 tracking-tight">
+                Tiket Klaim Pengambilan Masuk
+              </h2>
+              {pendingClaimsCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                  {pendingClaimsCount} Menunggu
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Daftar kode tiket yang diajukan siswa untuk diverifikasi kepemilikannya.
+            </p>
+          </div>
+
+          <Link
+            href="/kelola-klaim"
+            className="inline-flex items-center gap-2 text-sm font-bold text-blue-600 hover:text-blue-700 hover:underline"
+          >
+            <span>Buka Halaman Verifikasi Lengkap ({claims.length} Tiket)</span>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+            </svg>
+          </Link>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-gray-100 bg-gray-50/60 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                <th className="py-3.5 px-6">Nomor Tiket</th>
+                <th className="py-3.5 px-6">Barang</th>
+                <th className="py-3.5 px-6">Pengklaim</th>
+                <th className="py-3.5 px-6">Kontak</th>
+                <th className="py-3.5 px-6">Bukti Ciri-ciri Siswa</th>
+                <th className="py-3.5 px-6">Status</th>
+                <th className="py-3.5 px-6 text-right">Aksi</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-gray-100 text-sm">
+              {claims.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-gray-400">
+                    Belum ada tiket klaim yang diajukan.
+                  </td>
+                </tr>
+              ) : (
+                claims.slice(0, 4).map((claim) => (
+                  <tr key={claim.id_klaim} className="hover:bg-gray-50/70 transition-colors">
+                    <td className="py-4 px-6 whitespace-nowrap font-mono text-xs font-bold text-blue-700">
+                      {claim.nomor_tiket}
+                    </td>
+
+                    <td className="py-4 px-6 font-semibold text-gray-900">
+                      {claim.nama_barang}
+                    </td>
+
+                    <td className="py-4 px-6 text-gray-800">
+                      {claim.nama_pengklaim}
+                    </td>
+
+                    <td className="py-4 px-6 font-mono text-xs text-gray-600">
+                      {claim.kontak_pengklaim}
+                    </td>
+
+                    <td className="py-4 px-6 text-xs text-gray-600 max-w-xs truncate">
+                      &quot;{claim.pesan_klaim}&quot;
+                    </td>
+
+                    <td className="py-4 px-6 whitespace-nowrap">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                        claim.status_klaim === 'menunggu'
+                          ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                          : claim.status_klaim === 'diverifikasi'
+                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                          : claim.status_klaim === 'selesai'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border border-rose-200'
+                      }`}>
+                        {claim.status_klaim}
+                      </span>
+                    </td>
+
+                    <td className="py-4 px-6 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => openClaimModal(claim)}
+                        className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Verifikasi
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
+      {/* Analytics Breakdown Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Status Distribution */}
         <div className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-xs space-y-5">
           <div className="flex items-center justify-between">
             <div>
@@ -537,18 +869,13 @@ export const AdminDashboardContent: React.FC = () => {
               className="bg-blue-500 h-full transition-all"
               title={`Dikembalikan: ${dikembalikanCount}`}
             />
-            <div
-              style={{ width: `${totalCount > 0 ? (spamCount / totalCount) * 100 : 0}%` }}
-              className="bg-rose-500 h-full transition-all"
-              title={`Spam: ${spamCount}`}
-            />
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-2">
+          <div className="grid grid-cols-3 gap-3 pt-2">
             <div className="p-3 rounded-2xl bg-amber-50/60 border border-amber-100/60 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                <span className="text-xs font-semibold text-amber-900">Barang Hilang</span>
+                <span className="text-xs font-semibold text-amber-900">Hilang</span>
               </div>
               <span className="text-sm font-bold text-amber-900">{hilangCount}</span>
             </div>
@@ -564,17 +891,9 @@ export const AdminDashboardContent: React.FC = () => {
             <div className="p-3 rounded-2xl bg-blue-50/60 border border-blue-100/60 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                <span className="text-xs font-semibold text-blue-900">Dikembalikan</span>
+                <span className="text-xs font-semibold text-blue-900">Kembali</span>
               </div>
               <span className="text-sm font-bold text-blue-900">{dikembalikanCount}</span>
-            </div>
-
-            <div className="p-3 rounded-2xl bg-rose-50/60 border border-rose-100/60 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                <span className="text-xs font-semibold text-rose-900">Spam</span>
-              </div>
-              <span className="text-sm font-bold text-rose-900">{spamCount}</span>
             </div>
           </div>
         </div>
@@ -583,15 +902,14 @@ export const AdminDashboardContent: React.FC = () => {
         <div className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-xs space-y-5">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-gray-900">
-              Titik Lokasi Rawan &amp; Kategori
+              Titik Lokasi Kejadian &amp; Kategori
             </h2>
-            <p className="text-xs text-gray-400 mt-0.5">Area yang paling sering dilaporkan kehilangan/penemuan</p>
+            <p className="text-xs text-gray-400 mt-0.5">Area yang paling sering dilaporkan</p>
           </div>
 
-          {/* Locations */}
           <div>
             <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-2.5">
-              LOKASI PALING BANYAK KEJADIAN
+              LOKASI PALING BANYAK
             </span>
             <div className="space-y-2">
               {locationCounts.length === 0 ? (
@@ -616,7 +934,7 @@ export const AdminDashboardContent: React.FC = () => {
 
           <div className="border-t border-gray-100 pt-4">
             <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-2.5">
-              KATEGORI BARANG POPULER
+              KATEGORI POPULER
             </span>
             <div className="flex flex-wrap gap-2">
               {categoryCounts.map(([cat, count]) => (
@@ -634,6 +952,7 @@ export const AdminDashboardContent: React.FC = () => {
         </div>
       </div>
 
+      {/* Recent Reports Overview */}
       <div className="bg-white rounded-3xl border border-gray-100 shadow-xs overflow-hidden">
         <div className="p-6 sm:p-7 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -780,22 +1099,200 @@ export const AdminDashboardContent: React.FC = () => {
             </tbody>
           </table>
         </div>
-
-        <div className="p-4 sm:p-5 bg-gradient-to-r from-blue-50/60 via-indigo-50/40 to-transparent border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <span className="text-gray-600">
-            Butuh mencari berdasarkan kriteria tertentu, filter status, moderasi, atau menghapus laporan?
-          </span>
-          <Link
-            href="/kelola-laporan"
-            className="inline-flex items-center gap-1.5 font-bold text-blue-600 hover:text-blue-700 hover:underline shrink-0"
-          >
-            <span>Buka Halaman Kelola Semua Laporan</span>
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-            </svg>
-          </Link>
-        </div>
       </div>
+
+      {/* Verification Modal for Quick Lookup */}
+      {selectedClaim && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 animate-fadeIn">
+          <div className="min-h-full flex items-center justify-center py-2 sm:py-6">
+            <div
+              style={{ maxHeight: 'calc(100vh - 2.5rem)' }}
+              className="bg-white rounded-2xl sm:rounded-3xl max-w-2xl w-full flex flex-col shadow-2xl border border-gray-100 overflow-hidden my-auto"
+            >
+              {/* Modal Header (Fixed at top) */}
+              <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between shrink-0 bg-white">
+                <div>
+                  <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider block">
+                    Verifikasi Kepemilikan Barang
+                  </span>
+                  <h3 className="text-base sm:text-xl font-extrabold text-gray-900 mt-0.5">
+                    Tiket #{selectedClaim.nomor_tiket}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedClaim(null)}
+                  className="p-1.5 rounded-xl text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                  aria-label="Tutup modal"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Modal Body (Scrollable with explicit min-height 0) */}
+              <div
+                style={{ minHeight: 0 }}
+                className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-4 overscroll-contain"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-2xl bg-gray-50/80 border border-gray-200/70 space-y-2">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block">
+                      DATA BARANG
+                    </span>
+                    <h4 className="font-bold text-gray-900 text-sm">{selectedClaim.nama_barang}</h4>
+                    <p className="text-xs text-gray-500">Kategori: {selectedClaim.kategori || 'Umum'}</p>
+                    <p className="text-xs text-gray-500">Tempat Kejadian: {selectedClaim.lokasi_kejadian || '-'}</p>
+                    <div className="text-xs text-gray-600 bg-white p-2.5 rounded-xl border border-gray-100 mt-2">
+                      <span className="font-semibold text-gray-800 block mb-0.5">Deskripsi Awal:</span>
+                      <p className="text-gray-500">{selectedClaim.deskripsi_barang || 'Tidak ada keterangan tambahan.'}</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-100 space-y-2">
+                    <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider block">
+                      IDENTITAS SISWA PENGKLAIM
+                    </span>
+                    <p className="text-xs">
+                      <span className="text-gray-500">Nama:</span>{' '}
+                      <strong className="text-gray-900">{selectedClaim.nama_pengklaim}</strong>
+                    </p>
+                    <p className="text-xs">
+                      <span className="text-gray-500">Kontak/HP:</span>{' '}
+                      <strong className="font-mono text-gray-900">{selectedClaim.kontak_pengklaim}</strong>
+                    </p>
+                    <p className="text-xs">
+                      <span className="text-gray-500">Waktu Pengajuan:</span>{' '}
+                      <span className="text-gray-700">{formatDate(selectedClaim.created_at)}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200/80 space-y-1">
+                  <span className="text-xs font-bold text-amber-900 block">
+                    Keterangan Ciri-ciri Khusus yang Ditulis Siswa:
+                  </span>
+                  <p className="text-xs text-amber-950 font-medium whitespace-pre-wrap leading-relaxed">
+                    &quot;{selectedClaim.pesan_klaim}&quot;
+                  </p>
+                </div>
+
+                <div className="space-y-4 pt-2">
+                  <h4 className="text-sm font-bold text-gray-900">
+                    Pembaruan Status Verifikasi:
+                  </h4>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setModalStatus('menunggu')}
+                      className={`p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 cursor-pointer transition-all ${
+                        modalStatus === 'menunggu'
+                          ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-amber-300" />
+                      <span>Menunggu</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setModalStatus('diverifikasi')}
+                      className={`p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 cursor-pointer transition-all ${
+                        modalStatus === 'diverifikasi'
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-blue-300" />
+                      <span>Diverifikasi</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setModalStatus('selesai')}
+                      className={`p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 cursor-pointer transition-all ${
+                        modalStatus === 'selesai'
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-300" />
+                      <span>Diserahkan</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setModalStatus('ditolak')}
+                      className={`p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 cursor-pointer transition-all ${
+                        modalStatus === 'ditolak'
+                          ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-rose-300" />
+                      <span>Tolak Klaim</span>
+                    </button>
+                  </div>
+
+                  {(modalStatus === 'selesai' || modalStatus === 'diverifikasi') && (
+                    <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={modalSyncLaporan}
+                        onChange={(e) => setModalSyncLaporan(e.target.checked)}
+                        className="w-4 h-4 text-emerald-600 rounded"
+                      />
+                      <span>
+                        Otomatis ubah status barang laporan ini menjadi <strong>&quot;Sudah Dikembalikan&quot;</strong> di bagian user.
+                      </span>
+                    </label>
+                  )}
+
+                  <div>
+                    <label className="text-xs font-semibold text-gray-700 block mb-1">
+                      Catatan Verifikasi Admin (Opsional):
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={modalAdminNote}
+                      onChange={(e) => setModalAdminNote(e.target.value)}
+                      placeholder="Catatan verifikasi (misal: Ciri fisik cocok, diserahkan ke murid)."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer (Fixed at bottom) */}
+              <div className="p-3.5 sm:p-4 border-t border-gray-100 flex items-center justify-end gap-3 shrink-0 bg-gray-50/90">
+                <button
+                  type="button"
+                  onClick={() => setSelectedClaim(null)}
+                  disabled={isUpdatingClaim}
+                  className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 text-sm font-semibold hover:bg-gray-100 transition-colors cursor-pointer"
+                >
+                  Tutup
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSaveClaimVerification}
+                  disabled={isUpdatingClaim}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-md shadow-blue-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {isUpdatingClaim && (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  )}
+                  <span>Simpan Verifikasi</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

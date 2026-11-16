@@ -159,7 +159,7 @@ export const LaporanSayaContent: React.FC = () => {
 
   const renderStatusBadge = (status: string) => {
     const s = (status || '').toLowerCase();
-    if (s === 'dikembalikan') {
+    if (s === 'dikembalikan' || s === 'sudah_dikembalikan' || s === 'selesai') {
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
           <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />

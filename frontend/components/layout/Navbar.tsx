@@ -20,7 +20,8 @@ const USER_NAV_ITEMS: NavItem[] = [
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard Admin', href: '/dashboard' },
-  { label: 'Kelola Semua Laporan', href: '/kelola-laporan' },
+  { label: 'Kelola Laporan', href: '/kelola-laporan' },
+  { label: 'Verifikasi Klaim', href: '/kelola-klaim' },
 ];
 
 export const Navbar: React.FC = () => {

@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const LaporanModel = require('../models/laporanModel');
+const KlaimModel = require('../models/klaimModel');
 const UserModel = require('../models/userModel');
 const RoleModel = require('../models/roleModel');
 const { successResponse, errorResponse } = require('../utils/response');
@@ -106,12 +107,15 @@ const AdminController = {
   async updateStatus(req, res, next) {
     try {
       const { id } = req.params;
-      const { status_barang } = req.body;
+      let { status_barang } = req.body;
 
       const laporan = await LaporanModel.findById(id);
       if (!laporan) {
         return errorResponse(res, 'Laporan not found.', null, 404);
       }
+
+      if (status_barang === 'belum_ditemukan') status_barang = 'hilang';
+      if (status_barang === 'sudah_dikembalikan' || status_barang === 'selesai') status_barang = 'dikembalikan';
 
       await LaporanModel.updateStatus(id, status_barang);
       const updated = await LaporanModel.findById(id);
@@ -242,6 +246,109 @@ const AdminController = {
       return successResponse(res, 'User deleted successfully.', {
         deleted_id: parseInt(id, 10)
       });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async getAllKlaim(req, res, next) {
+    try {
+      const { search, status_klaim, id_laporan, page, limit, sortBy, sortOrder } = req.query;
+      const result = await KlaimModel.findAllWithFilters({
+        search,
+        status_klaim,
+        id_laporan,
+        page,
+        limit,
+        sortBy,
+        sortOrder
+      });
+      return successResponse(res, 'Admin: Klaim list retrieved successfully.', result);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async getKlaimSummary(req, res, next) {
+    try {
+      const summary = await KlaimModel.getSummary();
+      return successResponse(res, 'Admin: Klaim summary retrieved.', summary);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async getKlaimById(req, res, next) {
+    try {
+      const { id } = req.params;
+      const klaim = await KlaimModel.findById(id);
+      if (!klaim) {
+        return errorResponse(res, 'Klaim not found.', null, 404);
+      }
+      return successResponse(res, 'Admin: Klaim detail retrieved.', klaim);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async getKlaimByTicket(req, res, next) {
+    try {
+      const { ticket } = req.params;
+      const klaim = await KlaimModel.findByTicket(ticket);
+      if (!klaim) {
+        return errorResponse(res, `Tiket dengan nomor "${ticket}" tidak ditemukan.`, null, 404);
+      }
+      return successResponse(res, 'Admin: Klaim retrieved by ticket number.', klaim);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async updateKlaimStatus(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { status_klaim, catatan_admin, sync_laporan } = req.body;
+      const klaim = await KlaimModel.findById(id);
+      if (!klaim) {
+        return errorResponse(res, 'Klaim not found.', null, 404);
+      }
+
+      const validStatuses = ['menunggu', 'diverifikasi', 'selesai', 'ditolak'];
+      if (status_klaim && !validStatuses.includes(status_klaim)) {
+        return errorResponse(
+          res,
+          'Status klaim tidak valid. Harus salah satu dari: menunggu, diverifikasi, selesai, ditolak.',
+          null,
+          400
+        );
+      }
+
+      await KlaimModel.updateStatus(id, status_klaim || klaim.status_klaim, catatan_admin);
+
+      // Auto update report status if claim is completed or verified and sync is enabled
+      if ((status_klaim === 'selesai' || status_klaim === 'diverifikasi') && sync_laporan !== false) {
+        await LaporanModel.update(klaim.id_laporan, {
+          status_barang: 'dikembalikan'
+        });
+      }
+
+      const updated = await KlaimModel.findById(id);
+      return successResponse(res, 'Status tiket klaim berhasil diperbarui.', { klaim: updated });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async deleteKlaim(req, res, next) {
+    try {
+      const { id } = req.params;
+      const klaim = await KlaimModel.findById(id);
+      if (!klaim) {
+        return errorResponse(res, 'Klaim not found.', null, 404);
+      }
+
+      await KlaimModel.delete(id);
+      return successResponse(res, 'Tiket klaim berhasil dihapus.', { deleted_id: parseInt(id, 10) });
     } catch (error) {
       next(error);
     }

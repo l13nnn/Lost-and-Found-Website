@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const LaporanModel = require('../models/laporanModel');
+const KlaimModel = require('../models/klaimModel');
 const { successResponse, errorResponse } = require('../utils/response');
 
 const removeFile = (filePath) => {
@@ -222,18 +223,49 @@ const LaporanController = {
 
       const { pesan, pengirim_nama, pengirim_kontak } = req.body;
 
+      // Extract user id if logged in
+      let id_user = req.user?.id_user || null;
+      if (!id_user && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+        try {
+          const { verifyToken } = require('../utils/jwt');
+          const token = req.headers.authorization.split(' ')[1];
+          const decoded = verifyToken(token);
+          if (decoded && decoded.id_user) id_user = decoded.id_user;
+        } catch (_) {}
+      }
+
+      // Generate clean unique ticket code: TKT-YYYYMMDD-ID-RANDOM
+      const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+      const ticketNumber = `TKT-${datePart}-${id}-${randomSuffix}`;
+
+      const nama = pengirim_nama || req.user?.nama_lengkap || 'Siswa Tri Ratna';
+      const kontak = pengirim_kontak || req.user?.email || 'Tidak dicantumkan';
+
+      const klaimId = await KlaimModel.create({
+        id_laporan: parseInt(id, 10),
+        id_user,
+        nomor_tiket: ticketNumber,
+        nama_pengklaim: nama,
+        kontak_pengklaim: kontak,
+        pesan_klaim: pesan
+      });
+
       const schoolEmail = process.env.SCHOOL_CONTACT_EMAIL || 'lostfound@triratna.sch.id';
       const schoolPhone = process.env.SCHOOL_CONTACT_PHONE || '+6281234567890';
 
       const claimTicket = {
+        id_klaim: klaimId,
         id_laporan: parseInt(id, 10),
         nama_barang: laporan.nama_barang,
         jenis_laporan: laporan.jenis_laporan,
-        ticket_number: `TKT-${Date.now()}-${id}`,
+        ticket_number: ticketNumber,
+        nomor_tiket: ticketNumber,
+        status_klaim: 'menunggu',
         pesan_klaim: pesan,
         pengirim: {
-          nama: pengirim_nama || req.user?.nama_lengkap || 'Anonim',
-          kontak: pengirim_kontak || req.user?.email || 'Tidak dicantumkan'
+          nama: nama,
+          kontak: kontak
         },
         kontak_resmi_sekolah: {
           petugas: 'Tim Tata Tertib / Kesiswaan SMK Tri Ratna',
@@ -242,13 +274,14 @@ const LaporanController = {
           lokasi_pengambilan: 'Ruang Guru / Tata Usaha SMK Tri Ratna'
         },
         instruksi:
-          'Silakan hubungi kontak resmi sekolah di atas dengan menunjukkan nomor tiket klaim untuk verifikasi barang.'
+          'Nomor tiket klaim Anda telah dicatat di sistem admin. Silakan datangi Ruang Guru / Tata Usaha SMK Tri Ratna dengan menunjukkan nomor tiket ini untuk verifikasi barang.'
       };
 
       return successResponse(
         res,
-        'Permintaan kontak/klaim barang telah dicatat. Silakan hubungi pihak sekolah untuk verifikasi lebih lanjut.',
-        claimTicket
+        'Tiket klaim berhasil dibuat dan tersimpan di sistem admin. Tunjukkan tiket ini untuk verifikasi pengambilan barang.',
+        claimTicket,
+        201
       );
     } catch (error) {
       next(error);

@@ -35,3 +35,23 @@ CREATE TABLE IF NOT EXISTS `laporan` (
   INDEX `idx_laporan_jenis_laporan` (`jenis_laporan`),
   INDEX `idx_laporan_tanggal_kejadian` (`tanggal_kejadian`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `klaim` (
+  `id_klaim` INT AUTO_INCREMENT PRIMARY KEY,
+  `id_laporan` INT NOT NULL,
+  `id_user` INT NULL,
+  `nomor_tiket` VARCHAR(50) NOT NULL UNIQUE,
+  `nama_pengklaim` VARCHAR(255) NOT NULL,
+  `kontak_pengklaim` VARCHAR(255) NOT NULL,
+  `pesan_klaim` TEXT NOT NULL,
+  `status_klaim` ENUM('menunggu', 'diverifikasi', 'selesai', 'ditolak') NOT NULL DEFAULT 'menunggu',
+  `catatan_admin` TEXT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `fk_klaim_laporan` FOREIGN KEY (`id_laporan`) REFERENCES `laporan` (`id_laporan`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_klaim_user` FOREIGN KEY (`id_user`) REFERENCES `user` (`id_user`) ON DELETE SET NULL ON UPDATE CASCADE,
+  INDEX `idx_klaim_nomor_tiket` (`nomor_tiket`),
+  INDEX `idx_klaim_id_laporan` (`id_laporan`),
+  INDEX `idx_klaim_status_klaim` (`status_klaim`),
+  INDEX `idx_klaim_created_at` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

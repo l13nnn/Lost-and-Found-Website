@@ -30,4 +30,12 @@ router.put('/users/:id', updateUserValidator, validate, AdminController.updateUs
 
 router.delete('/users/:id', AdminController.deleteUser);
 
+// Klaim & Tiket Pengambilan Barang
+router.get('/klaim', AdminController.getAllKlaim);
+router.get('/klaim/summary', AdminController.getKlaimSummary);
+router.get('/klaim/ticket/:ticket', AdminController.getKlaimByTicket);
+router.get('/klaim/:id', AdminController.getKlaimById);
+router.patch('/klaim/:id/status', AdminController.updateKlaimStatus);
+router.delete('/klaim/:id', AdminController.deleteKlaim);
+
 module.exports = router;

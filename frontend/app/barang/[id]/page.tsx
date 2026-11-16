@@ -57,6 +57,7 @@ export default function BarangDetailPage({ params }: PageProps) {
   const [claimError, setClaimError] = useState<string | null>(null);
 
   const [isCopied, setIsCopied] = useState(false);
+  const [isTicketCopied, setIsTicketCopied] = useState(false);
 
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 
@@ -175,11 +176,17 @@ export default function BarangDetailPage({ params }: PageProps) {
 
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const res = await fetch(`${apiBase}/laporan/${id}/contact`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           pesan: claimMessage.trim(),
           pengirim_nama: claimName.trim() || undefined,
@@ -193,10 +200,11 @@ export default function BarangDetailPage({ params }: PageProps) {
         throw new Error(json?.message || 'Gagal mengirim pesan klaim.');
       }
 
+      const returnedTicket = json.data?.ticket_number || json.data?.nomor_tiket || `TKT-${Date.now()}-${id}`;
       setClaimResult(json.data || {
-        ticket_number: `TKT-${Date.now()}-${id}`,
+        ticket_number: returnedTicket,
         pesan_klaim: claimMessage,
-        instruksi: 'Permintaan Anda telah dicatat. Silakan hubungi bagian Tata Usaha / Kesiswaan sekolah.',
+        instruksi: 'Permintaan Anda telah dicatat di sistem admin. Silakan hubungi bagian Tata Usaha / Kesiswaan sekolah.',
       });
     } catch (err: unknown) {
       setClaimError(err instanceof Error ? err.message : 'Terjadi kesalahan saat mengirim klaim.');
@@ -499,9 +507,29 @@ export default function BarangDetailPage({ params }: PageProps) {
                   </p>
                 </div>
 
-                <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl inline-block">
-                  <span className="text-xs text-gray-400 block mb-0.5">Nomor Tiket Klaim</span>
-                  <span className="font-mono font-bold text-blue-600 text-sm">{claimResult.ticket_number}</span>
+                <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-2xl inline-flex flex-col items-center gap-1.5 max-w-full">
+                  <span className="text-[11px] font-bold text-blue-900 uppercase tracking-wider">
+                    Nomor Tiket Pengambilan (Tersambung ke Admin)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-extrabold text-blue-700 text-base sm:text-lg select-all">
+                      {claimResult.ticket_number}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof window !== 'undefined' && claimResult.ticket_number) {
+                          navigator.clipboard.writeText(claimResult.ticket_number);
+                          setIsTicketCopied(true);
+                          setTimeout(() => setIsTicketCopied(false), 2000);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-xs font-semibold text-blue-600 hover:bg-blue-50 transition-colors shadow-xs cursor-pointer"
+                      title="Salin nomor tiket"
+                    >
+                      {isTicketCopied ? 'Tersalin!' : 'Salin'}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="text-left text-xs text-gray-600 bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-1.5">
