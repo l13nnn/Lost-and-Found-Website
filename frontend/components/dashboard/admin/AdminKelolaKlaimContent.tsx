@@ -84,22 +84,18 @@ export const AdminKelolaKlaimContent: React.FC = () => {
   const [claims, setClaims] = useState<ClaimItem[]>(INITIAL_CLAIMS);
   const [loading, setLoading] = useState(true);
 
-  // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'semua' | 'menunggu' | 'diverifikasi' | 'selesai' | 'ditolak'>('semua');
 
-  // Quick ticket search input
   const [quickTicketInput, setQuickTicketInput] = useState('');
   const [quickTicketError, setQuickTicketError] = useState('');
 
-  // Modals & Active verification
   const [selectedClaim, setSelectedClaim] = useState<ClaimItem | null>(null);
   const [newStatus, setNewStatus] = useState<string>('menunggu');
   const [adminNote, setAdminNote] = useState<string>('');
   const [syncReportStatus, setSyncReportStatus] = useState<boolean>(true);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Toast
   const [toast, setToast] = useState<{ title: string; message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [copiedTicketId, setCopiedTicketId] = useState<string | null>(null);
 
@@ -110,7 +106,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
     }, 3500);
   };
 
-  // Check admin role
   useEffect(() => {
     try {
       const cached = localStorage.getItem('user');
@@ -125,7 +120,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
     }
   }, []);
 
-  // Fetch claims from backend
   const fetchClaims = async () => {
     setLoading(true);
     try {
@@ -211,7 +205,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
     return list;
   }, [claims, statusFilter, searchQuery]);
 
-  // Quick ticket search handler
   const handleQuickTicketSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setQuickTicketError('');
@@ -346,7 +339,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
     );
   };
 
-  // If user is not admin
   if (isAdmin === false) {
     return (
       <div className="bg-white rounded-3xl border border-gray-100 p-8 sm:p-12 text-center max-w-lg mx-auto shadow-sm my-8">
@@ -371,7 +363,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-fadeIn">
-      {/* Toast Notification */}
       {toast && (
         <div className="fixed top-20 right-6 z-50 max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-center gap-3 transition-all">
           <div
@@ -412,7 +403,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
         </div>
       )}
 
-      {/* Header Section */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 mb-1">
@@ -441,7 +431,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
         </div>
       </div>
 
-      {/* Quick Lookup Bar for Ticket Code */}
       <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-3xl p-6 text-white shadow-lg shadow-blue-500/10">
         <div className="max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold text-blue-100 mb-2">
@@ -486,7 +475,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter Tabs by Status */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         <button
           type="button"
@@ -578,7 +566,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
         </button>
       </div>
 
-      {/* Search Input Bar */}
       <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs flex items-center gap-3">
         <div className="relative flex-1">
           <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
@@ -605,7 +592,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
         )}
       </div>
 
-      {/* Main Table */}
       <div className="bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -641,7 +627,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
               ) : (
                 filteredClaims.map((claim) => (
                   <tr key={claim.id_klaim} className="hover:bg-gray-50/70 transition-colors">
-                    {/* Ticket */}
                     <td className="py-4 px-6 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50/80 px-2 py-1 rounded-lg border border-blue-200/70">
@@ -669,7 +654,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                       </span>
                     </td>
 
-                    {/* Barang */}
                     <td className="py-4 px-6">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl overflow-hidden bg-gray-50 border border-gray-100 shrink-0 flex items-center justify-center">
@@ -699,31 +683,26 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                       </div>
                     </td>
 
-                    {/* Pengklaim */}
                     <td className="py-4 px-6 font-semibold text-gray-900 whitespace-nowrap">
                       {claim.nama_pengklaim}
                     </td>
 
-                    {/* Kontak */}
                     <td className="py-4 px-6 whitespace-nowrap">
                       <span className="font-mono text-xs text-gray-700 bg-gray-50 px-2 py-1 rounded border border-gray-100">
                         {claim.kontak_pengklaim}
                       </span>
                     </td>
 
-                    {/* Pesan Bukti */}
                     <td className="py-4 px-6">
                       <p className="text-xs text-gray-600 line-clamp-2 max-w-xs" title={claim.pesan_klaim}>
                         &quot;{claim.pesan_klaim}&quot;
                       </p>
                     </td>
 
-                    {/* Status */}
                     <td className="py-4 px-6 whitespace-nowrap">
                       {renderStatusBadge(claim.status_klaim)}
                     </td>
 
-                    {/* Aksi */}
                     <td className="py-4 px-6 text-right whitespace-nowrap">
                       <button
                         type="button"
@@ -744,7 +723,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
         </div>
       </div>
 
-      {/* Verification Modal */}
       {selectedClaim && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 animate-fadeIn">
           <div className="min-h-full flex items-center justify-center py-2 sm:py-6">
@@ -752,7 +730,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
               style={{ maxHeight: 'calc(100vh - 2.5rem)' }}
               className="bg-white rounded-2xl sm:rounded-3xl max-w-2xl w-full flex flex-col shadow-2xl border border-gray-100 overflow-hidden my-auto"
             >
-              {/* Modal Header (Fixed at top) */}
               <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between shrink-0 bg-white">
                 <div>
                   <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider block">
@@ -774,14 +751,11 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                 </button>
               </div>
 
-              {/* Modal Body (Scrollable with explicit min-height 0 for flexbox) */}
               <div
                 style={{ minHeight: 0 }}
                 className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-4 overscroll-contain"
               >
-                {/* Split Comparison Box */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Item Info */}
                   <div className="p-4 rounded-2xl bg-gray-50/80 border border-gray-200/70 space-y-3">
                     <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block">
                       DATA BARANG TERSIMPAN
@@ -814,7 +788,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Claimant Info */}
                   <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-100 space-y-3">
                     <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider block">
                       IDENTITAS PENGIKUT KLAIM
@@ -835,7 +808,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                       </p>
                     </div>
 
-                    {/* WhatsApp Direct Button if numeric */}
                     {selectedClaim.kontak_pengklaim && /^[0-9+]+$/.test(selectedClaim.kontak_pengklaim.replace(/[\s-]/g, '')) && (
                       <a
                         href={`https://wa.me/${selectedClaim.kontak_pengklaim.replace(/[^0-9]/g, '')}`}
@@ -852,7 +824,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Claim proof description */}
                 <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200/80 space-y-1.5">
                   <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
                     <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -865,7 +836,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                   </p>
                 </div>
 
-                {/* Admin verification decision */}
                 <div className="space-y-4 pt-2">
                   <h4 className="text-sm font-bold text-gray-900">
                     Pembaruan Status Verifikasi:
@@ -925,7 +895,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                     </button>
                   </div>
 
-                  {/* Sync report status checkbox if selesai or diverifikasi */}
                   {(newStatus === 'selesai' || newStatus === 'diverifikasi') && (
                     <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 cursor-pointer">
                       <input
@@ -940,7 +909,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                     </label>
                   )}
 
-                  {/* Admin Note */}
                   <div>
                     <label className="text-xs font-semibold text-gray-700 block mb-1">
                       Catatan Verifikasi Admin (Opsional):
@@ -956,7 +924,6 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                 </div>
               </div>
 
-              {/* Modal Actions (Fixed at bottom) */}
               <div className="p-3.5 sm:p-4 border-t border-gray-100 flex items-center justify-end gap-3 shrink-0 bg-gray-50/90">
                 <button
                   type="button"
@@ -988,4 +955,3 @@ export const AdminKelolaKlaimContent: React.FC = () => {
 };
 
 export default AdminKelolaKlaimContent;
-

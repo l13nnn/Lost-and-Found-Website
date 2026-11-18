@@ -16,31 +16,6 @@ export interface MyReportItem {
   created_at?: string;
 }
 
-const SAMPLE_REPORTS: MyReportItem[] = [
-  {
-    id_laporan: 101,
-    id_user: 123,
-    nama_barang: 'Dompet Kulit Cokelat Braun',
-    kategori: 'Aksesoris & Dompet',
-    tanggal_kejadian: '2024-10-12',
-    status_barang: 'hilang',
-    foto_barang: 'https://images.unsplash.com/photo-1627123424574-724758594e93?auto=format&fit=crop&w=150&q=80',
-    lokasi_kejadian: 'Kantin Sekolah',
-    deskripsi: 'Dompet kulit warna cokelat tua dengan kartu pelajar dan uang saku.',
-  },
-  {
-    id_laporan: 102,
-    id_user: 123,
-    nama_barang: 'Gantungan Kunci Apartemen',
-    kategori: 'Lain-lain',
-    tanggal_kejadian: '2024-10-08',
-    status_barang: 'dikembalikan',
-    foto_barang: 'https://images.unsplash.com/photo-1589782182703-2aaa69037b5b?auto=format&fit=crop&w=150&q=80',
-    lokasi_kejadian: 'Lab Komputer',
-    deskripsi: 'Gantungan kunci warna perak dengan gantungan karet hitam.',
-  },
-];
-
 export const LaporanSayaContent: React.FC = () => {
   const [reports, setReports] = useState<MyReportItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -83,10 +58,34 @@ export const LaporanSayaContent: React.FC = () => {
         }
       }
 
-      const params = new URLSearchParams();
-      if (userId) {
-        params.set('id_user', String(userId));
+      if (!userId && token) {
+        try {
+          const meRes = await fetch(`${apiBase}/auth/me`, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+          });
+          if (meRes.ok) {
+            const meJson = await meRes.json();
+            const u = meJson.data?.user || meJson.data;
+            if (u?.id_user) {
+              userId = u.id_user;
+              if (typeof window !== 'undefined') {
+                localStorage.setItem('user', JSON.stringify(u));
+              }
+            }
+          }
+        } catch { }
       }
+
+      if (!userId) {
+        setReports([]);
+        setTotalCount(0);
+        setIsLoading(false);
+        return;
+      }
+
+      const params = new URLSearchParams();
+      params.set('id_user', String(userId));
       params.set('sortBy', 'created_at');
       params.set('sortOrder', 'DESC');
       params.set('limit', '10');
@@ -107,21 +106,16 @@ export const LaporanSayaContent: React.FC = () => {
         const list = json.data?.data || json.data || [];
         const total = json.data?.pagination?.total ?? list.length;
 
-        if (list.length > 0) {
-          setReports(list);
-          setTotalCount(total);
-        } else {
-          setReports(SAMPLE_REPORTS);
-          setTotalCount(SAMPLE_REPORTS.length);
-        }
+        setReports(list);
+        setTotalCount(total);
       } else {
-        setReports(SAMPLE_REPORTS);
-        setTotalCount(SAMPLE_REPORTS.length);
+        setReports([]);
+        setTotalCount(0);
       }
     } catch (err) {
-      console.warn('Backend unavailable, using sample data for Laporan Saya:', err);
-      setReports(SAMPLE_REPORTS);
-      setTotalCount(SAMPLE_REPORTS.length);
+      console.error('Failed to fetch reports for Laporan Saya:', err);
+      setReports([]);
+      setTotalCount(0);
     } finally {
       setIsLoading(false);
     }

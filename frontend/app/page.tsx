@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -13,12 +13,43 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
   const [toast, setToast] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    try {
+      const isRemembered = localStorage.getItem('remember_device') === 'true';
+      const savedEmail = localStorage.getItem('remembered_email');
+      const token = localStorage.getItem('token');
+      const user = localStorage.getItem('user');
+
+      const isSessionActive = sessionStorage.getItem('session_active') === 'true';
+      if (!isRemembered && !isSessionActive && token) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+      } else if (isRemembered && token && user) {
+        router.replace('/dashboard');
+        return;
+      }
+
+      if (savedEmail) {
+        setEmail(savedEmail);
+        setRememberMe(isRemembered);
+      } else if (isRemembered) {
+        setRememberMe(true);
+      }
+    } catch {
+    } finally {
+      setIsCheckingAuth(false);
+    }
+  }, [router]);
 
   const triggerToast = (title: string, message: string, type: 'success' | 'error') => {
     setToast({ title, message, type });
@@ -114,6 +145,18 @@ export default function LoginPage() {
         }
       }
 
+      if (typeof window !== 'undefined') {
+        if (rememberMe) {
+          localStorage.setItem('remember_device', 'true');
+          localStorage.setItem('remembered_email', trimmedEmail);
+          sessionStorage.setItem('session_active', 'true');
+        } else {
+          localStorage.removeItem('remember_device');
+          localStorage.removeItem('remembered_email');
+          sessionStorage.setItem('session_active', 'true');
+        }
+      }
+
       triggerToast('Login Berhasil', 'Selamat datang kembali!', 'success');
 
       setTimeout(() => {
@@ -125,6 +168,17 @@ export default function LoginPage() {
       setIsLoading(false);
     }
   };
+
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-white font-inter">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          <p className="text-xs text-slate-400 font-medium">Memeriksa sesi login...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen w-full flex flex-col md:flex-row font-inter bg-white overflow-x-hidden">

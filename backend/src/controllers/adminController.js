@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
+const { pool } = require('../config/db');
 const LaporanModel = require('../models/laporanModel');
 const KlaimModel = require('../models/klaimModel');
 const UserModel = require('../models/userModel');
@@ -20,6 +21,153 @@ const removeFile = (filePath) => {
 };
 
 const AdminController = {
+  async exportCSV(req, res, next) {
+    try {
+      const { search, kategori, lokasi, status, jenis_laporan } = req.query;
+      const conditions = [];
+      const params = [];
+
+      if (search) {
+        conditions.push(
+          '(`l`.`nama_barang` LIKE ? OR `l`.`kategori` LIKE ? OR `l`.`lokasi_kejadian` LIKE ? OR `l`.`deskripsi` LIKE ? OR `u`.`nama_lengkap` LIKE ?)'
+        );
+        const searchParam = `%${search}%`;
+        params.push(searchParam, searchParam, searchParam, searchParam, searchParam);
+      }
+
+      if (kategori) {
+        conditions.push('`l`.`kategori` = ?');
+        params.push(kategori);
+      }
+
+      if (lokasi) {
+        conditions.push('`l`.`lokasi_kejadian` LIKE ?');
+        params.push(`%${lokasi}%`);
+      }
+
+      if (status) {
+        conditions.push('`l`.`status_barang` = ?');
+        params.push(status);
+      }
+
+      if (jenis_laporan) {
+        conditions.push('`l`.`jenis_laporan` = ?');
+        params.push(jenis_laporan);
+      }
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+      const [rows] = await pool.query(
+        `SELECT l.id_laporan,
+                l.nama_barang,
+                l.jenis_laporan,
+                l.kategori,
+                l.lokasi_kejadian,
+                l.tanggal_kejadian,
+                l.status_barang,
+                l.deskripsi,
+                u.nama_lengkap AS nama_pelapor,
+                u.email AS email_pelapor,
+                l.created_at
+         FROM \`laporan\` l
+         JOIN \`user\` u ON l.id_user = u.id_user
+         ${whereClause}
+         ORDER BY l.id_laporan DESC`,
+        params
+      );
+
+      const headers = [
+        'ID Laporan',
+        'Nama Barang',
+        'Jenis Laporan',
+        'Kategori',
+        'Lokasi Kejadian',
+        'Tanggal Kejadian',
+        'Status',
+        'Nama Pelapor',
+        'Email Pelapor',
+        'Deskripsi',
+        'Waktu Dibuat'
+      ];
+
+      const escapeCSV = (val) => {
+        if (val === null || val === undefined) return '""';
+        const str = String(val).replace(/"/g, '""');
+        return `"${str}"`;
+      };
+
+      const formatDate = (val) => {
+        if (!val) return '-';
+        const d = new Date(val);
+        if (isNaN(d.getTime())) return String(val);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      };
+
+      const formatDateTime = (val) => {
+        if (!val) return '-';
+        const d = new Date(val);
+        if (isNaN(d.getTime())) return String(val);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const ss = String(d.getSeconds()).padStart(2, '0');
+        return `${y}-${m}-${day} ${hh}:${mm}:${ss}`;
+      };
+
+      const formatStatus = (status) => {
+        const s = String(status || '').toLowerCase();
+        switch (s) {
+          case 'hilang':
+          case 'belum_ditemukan':
+            return 'Hilang';
+          case 'ditemukan':
+            return 'Ditemukan';
+          case 'sudah_dikembalikan':
+          case 'dikembalikan':
+            return 'Sudah Dikembalikan';
+          case 'spam':
+            return 'Spam';
+          default:
+            return status || '-';
+        }
+      };
+
+      const csvLines = [
+        'sep=,',
+        headers.map(escapeCSV).join(','),
+        ...rows.map((row) =>
+          [
+            escapeCSV(`#LF-${row.id_laporan}`),
+            escapeCSV(row.nama_barang),
+            escapeCSV(row.jenis_laporan === 'hilang' ? 'Barang Hilang' : 'Barang Ditemukan'),
+            escapeCSV(row.kategori || 'Lainnya'),
+            escapeCSV(row.lokasi_kejadian || '-'),
+            escapeCSV(formatDate(row.tanggal_kejadian)),
+            escapeCSV(formatStatus(row.status_barang)),
+            escapeCSV(row.nama_pelapor || 'Anonim'),
+            escapeCSV(row.email_pelapor || '-'),
+            escapeCSV(row.deskripsi || '-'),
+            escapeCSV(formatDateTime(row.created_at))
+          ].join(',')
+        )
+      ];
+
+      const csvString = '\uFEFF' + csvLines.join('\r\n');
+      const filename = `laporan_lost_and_found_${new Date().toISOString().slice(0, 10)}.csv`;
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.status(200).send(csvString);
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async getAllLaporan(req, res, next) {
     try {
       const {
@@ -325,7 +473,6 @@ const AdminController = {
 
       await KlaimModel.updateStatus(id, status_klaim || klaim.status_klaim, catatan_admin);
 
-      // Auto update report status if claim is completed or verified and sync is enabled
       if ((status_klaim === 'selesai' || status_klaim === 'diverifikasi') && sync_laporan !== false) {
         await LaporanModel.update(klaim.id_laporan, {
           status_barang: 'dikembalikan'

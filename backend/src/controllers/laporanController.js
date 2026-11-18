@@ -223,7 +223,6 @@ const LaporanController = {
 
       const { pesan, pengirim_nama, pengirim_kontak } = req.body;
 
-      // Extract user id if logged in
       let id_user = req.user?.id_user || null;
       if (!id_user && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
         try {
@@ -234,7 +233,6 @@ const LaporanController = {
         } catch (_) {}
       }
 
-      // Generate clean unique ticket code: TKT-YYYYMMDD-ID-RANDOM
       const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const randomSuffix = Math.floor(1000 + Math.random() * 9000);
       const ticketNumber = `TKT-${datePart}-${id}-${randomSuffix}`;

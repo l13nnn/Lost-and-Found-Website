@@ -18,6 +18,7 @@ export default function RegisterPage() {
   });
 
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [toast, setToast] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
@@ -98,6 +99,16 @@ export default function RegisterPage() {
         triggerToast('Registrasi Gagal', errorMsg, 'error');
         setIsLoading(false);
         return;
+      }
+
+      if (typeof window !== 'undefined') {
+        if (rememberMe) {
+          localStorage.setItem('remember_device', 'true');
+          localStorage.setItem('remembered_email', trimmedEmail);
+        } else {
+          localStorage.removeItem('remember_device');
+          localStorage.removeItem('remembered_email');
+        }
       }
 
       triggerToast('Registrasi Berhasil', 'Akun berhasil dibuat! Mengalihkan ke login...', 'success');
@@ -255,6 +266,19 @@ export default function RegisterPage() {
                   }`}
               />
               {errors.confirmPassword && <p className="text-xs text-red-500 mt-1.5">⚠ {errors.confirmPassword}</p>}
+            </div>
+
+            <div className="flex items-center pt-1">
+              <input
+                id="remember"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500 accent-blue-600 cursor-pointer"
+              />
+              <label htmlFor="remember" className="ml-2.5 block text-xs font-medium text-slate-600 cursor-pointer select-none">
+                Ingat perangkat ini
+              </label>
             </div>
 
             <button

@@ -37,7 +37,40 @@ const loginValidator = [
     .withMessage('Password is required.')
 ];
 
+const forgotPasswordValidator = [
+  body('email')
+    .trim()
+    .notEmpty()
+    .withMessage('Alamat email wajib diisi.')
+    .isEmail()
+    .withMessage('Format alamat email tidak valid.')
+    .normalizeEmail()
+];
+
+const resetPasswordValidator = [
+  body('email')
+    .trim()
+    .notEmpty()
+    .withMessage('Alamat email wajib diisi.')
+    .isEmail()
+    .withMessage('Format alamat email tidak valid.')
+    .normalizeEmail(),
+
+  body('code')
+    .trim()
+    .notEmpty()
+    .withMessage('Kode verifikasi wajib diisi.'),
+
+  body('password')
+    .notEmpty()
+    .withMessage('Kata sandi baru wajib diisi.')
+    .isLength({ min: 6 })
+    .withMessage('Kata sandi minimal 6 karakter.')
+];
+
 module.exports = {
   registerValidator,
-  loginValidator
+  loginValidator,
+  forgotPasswordValidator,
+  resetPasswordValidator
 };

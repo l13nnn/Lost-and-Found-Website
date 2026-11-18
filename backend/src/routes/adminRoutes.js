@@ -10,6 +10,7 @@ const upload = require('../middlewares/upload');
 
 router.use(authenticate, authorize('admin'));
 
+router.get('/laporan/export-csv', AdminController.exportCSV);
 router.get('/laporan', AdminController.getAllLaporan);
 
 router.put(
@@ -30,7 +31,6 @@ router.put('/users/:id', updateUserValidator, validate, AdminController.updateUs
 
 router.delete('/users/:id', AdminController.deleteUser);
 
-// Klaim & Tiket Pengambilan Barang
 router.get('/klaim', AdminController.getAllKlaim);
 router.get('/klaim/summary', AdminController.getKlaimSummary);
 router.get('/klaim/ticket/:ticket', AdminController.getKlaimByTicket);

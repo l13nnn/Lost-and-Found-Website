@@ -148,6 +148,7 @@ export const AdminKelolaLaporanContent: React.FC = () => {
   const [deleteCandidate, setDeleteCandidate] = useState<AdminReport | null>(null);
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
   const [toast, setToast] = useState<{ title: string; message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -384,33 +385,115 @@ export const AdminKelolaLaporanContent: React.FC = () => {
     }
   };
 
-  const handleExportCSV = () => {
-    if (reports.length === 0) {
-      showToast('Ekspor Gagal', 'Tidak ada data laporan untuk diekspor.', 'error');
-      return;
+  const handleExportCSV = async () => {
+    setIsExporting(true);
+    showToast('Memproses Ekspor', 'Sedang menyiapkan seluruh data laporan...', 'info');
+
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+
+      if (token) {
+        const res = await fetch(`${apiBase}/admin/laporan/export-csv`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (res.ok) {
+          const blob = await res.blob();
+          const downloadUrl = window.URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = downloadUrl;
+          link.download = `laporan_lost_and_found_${new Date().toISOString().slice(0, 10)}.csv`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          window.URL.revokeObjectURL(downloadUrl);
+
+          showToast('Ekspor Berhasil', 'Seluruh data laporan berhasil diunduh ke format CSV.', 'success');
+          setIsExporting(false);
+          return;
+        }
+      }
+
+      let allReports = reports;
+      try {
+        const fallbackRes = await fetch(`${apiBase}/laporan?limit=1000&sortBy=created_at&sortOrder=DESC`);
+        if (fallbackRes.ok) {
+          const json = await fallbackRes.json();
+          const list = json?.data?.data || json?.data || [];
+          if (Array.isArray(list) && list.length > 0) {
+            allReports = list.map((item: any) => ({
+              id: item.id_laporan || item.id,
+              id_display: `#LF-${item.id_laporan || item.id}`,
+              nama_barang: item.nama_barang || 'Barang Tanpa Nama',
+              nama_pelapor: item.nama_pelapor || item.pelapor || 'Pelapor Anonim',
+              tanggal_kejadian: item.tanggal_kejadian || item.created_at || '',
+              status_barang: item.status_barang || item.jenis_laporan || 'hilang',
+              kategori: item.kategori || '',
+              lokasi_kejadian: item.lokasi_kejadian || '',
+              deskripsi: item.deskripsi || '',
+              foto_barang: item.foto_barang || '',
+            }));
+          }
+        }
+      } catch { }
+
+      if (allReports.length === 0) {
+        showToast('Ekspor Gagal', 'Tidak ada data laporan untuk diekspor.', 'error');
+        setIsExporting(false);
+        return;
+      }
+
+      const formatStatus = (st?: string) => {
+        const s = String(st || '').toLowerCase();
+        if (s === 'hilang' || s === 'belum_ditemukan') return 'Hilang';
+        if (s === 'ditemukan') return 'Ditemukan';
+        if (s === 'sudah_dikembalikan' || s === 'dikembalikan') return 'Sudah Dikembalikan';
+        return st || '-';
+      };
+
+      const formatDate = (val?: string) => {
+        if (!val) return '-';
+        const d = new Date(val);
+        if (isNaN(d.getTime())) return String(val);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      };
+
+      const headers = ['ID Laporan', 'Nama Barang', 'Pelapor', 'Tanggal Kejadian', 'Status', 'Kategori', 'Lokasi', 'Deskripsi'];
+      const rows = allReports.map((r) => [
+        `"${r.id_display || `#LF-${r.id}`}"`,
+        `"${(r.nama_barang || '').replace(/"/g, '""')}"`,
+        `"${(r.nama_pelapor || '').replace(/"/g, '""')}"`,
+        `"${formatDate(r.tanggal_kejadian)}"`,
+        `"${formatStatus(r.status_barang)}"`,
+        `"${(r.kategori || '').replace(/"/g, '""')}"`,
+        `"${(r.lokasi_kejadian || '').replace(/"/g, '""')}"`,
+        `"${(r.deskripsi || '').replace(/"/g, '""')}"`,
+      ]);
+
+      const csvContent = '\uFEFFsep=,\r\n' + [headers.map((h) => `"${h}"`).join(','), ...rows.map((e) => e.join(','))].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = `laporan_lost_and_found_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(downloadUrl);
+
+      showToast('Ekspor Berhasil', `Sebanyak ${allReports.length} data laporan berhasil diunduh ke CSV.`, 'success');
+    } catch (err) {
+      console.error('Export CSV error:', err);
+      showToast('Ekspor Gagal', 'Terjadi kesalahan saat mengekspor laporan.', 'error');
+    } finally {
+      setIsExporting(false);
     }
-
-    const headers = ['ID', 'Nama Barang', 'Pelapor', 'Tanggal', 'Status', 'Kategori', 'Lokasi'];
-    const rows = reports.map((r) => [
-      `"${r.id_display}"`,
-      `"${r.nama_barang.replace(/"/g, '""')}"`,
-      `"${r.nama_pelapor.replace(/"/g, '""')}"`,
-      `"${r.tanggal_kejadian}"`,
-      `"${r.status_barang}"`,
-      `"${(r.kategori || '').replace(/"/g, '""')}"`,
-      `"${(r.lokasi_kejadian || '').replace(/"/g, '""')}"`,
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `laporan_lost_and_found_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    showToast('Ekspor Berhasil', 'File laporan CSV berhasil diunduh.', 'success');
   };
 
   const renderStatusBadge = (status: string) => {
@@ -558,12 +641,21 @@ export const AdminKelolaLaporanContent: React.FC = () => {
           <button
             onClick={handleExportCSV}
             type="button"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+            disabled={isExporting}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60"
+            title="Unduh seluruh data laporan dalam format CSV (Excel)"
           >
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            <span>Ekspor CSV</span>
+            {isExporting ? (
+              <svg className="w-4 h-4 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+            )}
+            <span>{isExporting ? 'Mengekspor...' : 'Ekspor CSV'}</span>
           </button>
 
           <Link

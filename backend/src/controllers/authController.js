@@ -4,6 +4,8 @@ const RoleModel = require('../models/roleModel');
 const { generateToken } = require('../utils/jwt');
 const { successResponse, errorResponse } = require('../utils/response');
 
+const resetCodeStore = new Map();
+
 const AuthController = {
   async register(req, res, next) {
     try {
@@ -176,6 +178,109 @@ const AuthController = {
 
       return successResponse(res, 'Profile updated successfully.', {
         user: sanitizedUser
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async forgotPassword(req, res, next) {
+    try {
+      const { email } = req.body;
+      const normalizedEmail = String(email || '').trim().toLowerCase();
+
+      const user = await UserModel.findByEmail(normalizedEmail);
+      if (!user) {
+        return errorResponse(res, 'Akun dengan alamat email tersebut tidak terdaftar.', null, 404);
+      }
+
+      const code = Math.floor(100000 + Math.random() * 900000).toString();
+      const expiresInMinutes = 15;
+      const expiresAt = Date.now() + expiresInMinutes * 60 * 1000;
+
+      resetCodeStore.set(normalizedEmail, {
+        code,
+        expiresAt
+      });
+
+      console.log(`[AUTH] Password reset code for ${normalizedEmail}: ${code}`);
+
+      return successResponse(
+        res,
+        'Kode pemulihan kata sandi telah dibuat.',
+        {
+          email: normalizedEmail,
+          reset_code: code,
+          expires_in_minutes: expiresInMinutes
+        }
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async verifyResetCode(req, res, next) {
+    try {
+      const { email, code } = req.body;
+      const normalizedEmail = String(email || '').trim().toLowerCase();
+      const enteredCode = String(code || '').trim();
+
+      const record = resetCodeStore.get(normalizedEmail);
+      if (!record) {
+        return errorResponse(res, 'Permintaan pemulihan tidak ditemukan atau sudah kadaluarsa. Silakan kirim ulang kode.', null, 400);
+      }
+
+      if (Date.now() > record.expiresAt) {
+        resetCodeStore.delete(normalizedEmail);
+        return errorResponse(res, 'Kode verifikasi telah kadaluarsa. Silakan kirim ulang kode baru.', null, 400);
+      }
+
+      if (record.code !== enteredCode) {
+        return errorResponse(res, 'Kode verifikasi yang dimasukkan tidak cocok.', null, 400);
+      }
+
+      return successResponse(res, 'Kode verifikasi valid.', {
+        email: normalizedEmail,
+        valid: true
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async resetPassword(req, res, next) {
+    try {
+      const { email, code, password } = req.body;
+      const normalizedEmail = String(email || '').trim().toLowerCase();
+      const enteredCode = String(code || '').trim();
+
+      const record = resetCodeStore.get(normalizedEmail);
+      if (!record) {
+        return errorResponse(res, 'Permintaan pemulihan tidak ditemukan atau sudah kadaluarsa. Silakan minta kode baru.', null, 400);
+      }
+
+      if (Date.now() > record.expiresAt) {
+        resetCodeStore.delete(normalizedEmail);
+        return errorResponse(res, 'Kode verifikasi telah kadaluarsa. Silakan minta kode baru.', null, 400);
+      }
+
+      if (record.code !== enteredCode) {
+        return errorResponse(res, 'Kode verifikasi salah.', null, 400);
+      }
+
+      const user = await UserModel.findByEmail(normalizedEmail);
+      if (!user) {
+        return errorResponse(res, 'Pengguna tidak ditemukan.', null, 404);
+      }
+
+      const salt = await bcrypt.genSalt(10);
+      const hashedPassword = await bcrypt.hash(password, salt);
+
+      await UserModel.update(user.id_user, { password: hashedPassword });
+      resetCodeStore.delete(normalizedEmail);
+
+      return successResponse(res, 'Kata sandi berhasil diatur ulang. Silakan masuk dengan kata sandi baru Anda.', {
+        email: normalizedEmail
       });
     } catch (error) {
       next(error);

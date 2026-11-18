@@ -46,9 +46,9 @@ export const UserMenu: React.FC = () => {
         if (!token) {
           if (!localUser && isMounted) {
             setUser({
-              id_user: 123,
-              nama_lengkap: 'Irene Djaya',
-              email: 'irenedjaya288@gmail.com',
+              id_user: 0,
+              nama_lengkap: 'Pengguna',
+              email: '',
               nama_role: 'Siswa',
             });
           }
@@ -84,9 +84,9 @@ export const UserMenu: React.FC = () => {
           }
         } else if (!localUser && isMounted) {
           setUser({
-            id_user: 123,
-            nama_lengkap: 'Irene Djaya',
-            email: 'irenedjaya288@gmail.com',
+            id_user: 0,
+            nama_lengkap: 'Pengguna',
+            email: '',
             nama_role: 'Siswa',
           });
         }
@@ -104,11 +104,26 @@ export const UserMenu: React.FC = () => {
     const handleProfileUpdate = (e: Event) => {
       const customEvent = e as CustomEvent<UserProfile>;
       if (customEvent.detail) {
-        setUser(customEvent.detail);
+        const detail = customEvent.detail;
+        const resolvedAvatar = detail.avatarUrl || detail.foto_profil || '';
+        setUser({
+          ...detail,
+          avatarUrl: resolvedAvatar,
+          foto_profil: resolvedAvatar,
+        });
       } else {
         const updated = loadUserFromStorage();
         if (updated) {
-          setUser(updated);
+          const email = updated.email;
+          const persistent = (typeof window !== 'undefined' && email)
+            ? (localStorage.getItem(`user_avatar_${email}`) || '')
+            : '';
+          const resolvedAvatar = updated.avatarUrl || updated.foto_profil || persistent || '';
+          setUser({
+            ...updated,
+            avatarUrl: resolvedAvatar,
+            foto_profil: resolvedAvatar,
+          });
         }
       }
     };
@@ -123,9 +138,9 @@ export const UserMenu: React.FC = () => {
     };
   }, [loadUserFromStorage]);
 
-  const displayName = user?.nama_lengkap || 'Irene Djaya';
+  const displayName = user?.nama_lengkap || 'Pengguna';
   const roleName = user?.nama_role?.toLowerCase() === 'admin' ? 'ADMIN' : 'SISWA';
-  const avatarUrl = user?.avatarUrl;
+  const avatarUrl = user?.avatarUrl || user?.foto_profil || '';
 
   return (
     <Link

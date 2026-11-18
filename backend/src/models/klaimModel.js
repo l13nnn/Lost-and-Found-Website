@@ -28,7 +28,6 @@ async function ensureTable() {
     await pool.query(createTableQuery);
     tableChecked = true;
   } catch (err) {
-    // Ignore error if connection is not ready yet
   }
 }
 
@@ -255,4 +254,3 @@ const KlaimModel = {
 };
 
 module.exports = KlaimModel;
-

@@ -160,8 +160,8 @@ export const AdminDashboardContent: React.FC = () => {
   const [adminName, setAdminName] = useState('Administrator');
   const [activeDropdownId, setActiveDropdownId] = useState<string | number | null>(null);
   const [toast, setToast] = useState<{ title: string; message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
-  // Quick ticket search state
   const [quickTicketCode, setQuickTicketCode] = useState('');
   const [quickLookupError, setQuickLookupError] = useState('');
   const [selectedClaim, setSelectedClaim] = useState<DashboardClaimItem | null>(null);
@@ -339,36 +339,118 @@ export const AdminDashboardContent: React.FC = () => {
     }
   };
 
-  const handleExportCSV = () => {
-    if (reports.length === 0) {
-      showToast('Ekspor Gagal', 'Tidak ada data laporan untuk diekspor.', 'error');
-      return;
+  const handleExportCSV = async () => {
+    setIsExporting(true);
+    showToast('Memproses Ekspor', 'Sedang menyiapkan seluruh data laporan...', 'info');
+
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+
+      // 1. Try downloading from backend export endpoint with admin token
+      if (token) {
+        const res = await fetch(`${apiBase}/admin/laporan/export-csv`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (res.ok) {
+          const blob = await res.blob();
+          const downloadUrl = window.URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = downloadUrl;
+          link.download = `laporan_lost_and_found_${new Date().toISOString().slice(0, 10)}.csv`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          window.URL.revokeObjectURL(downloadUrl);
+
+          showToast('Ekspor Berhasil', 'Seluruh data laporan berhasil diunduh ke format CSV.', 'success');
+          setIsExporting(false);
+          return;
+        }
+      }
+
+      let allReports = reports;
+      try {
+        const fallbackRes = await fetch(`${apiBase}/laporan?limit=1000&sortBy=created_at&sortOrder=DESC`);
+        if (fallbackRes.ok) {
+          const json = await fallbackRes.json();
+          const list = json?.data?.data || json?.data || [];
+          if (Array.isArray(list) && list.length > 0) {
+            allReports = list.map((item: any) => ({
+              id: item.id_laporan || item.id,
+              id_display: `#LF-${item.id_laporan || item.id}`,
+              nama_barang: item.nama_barang || 'Barang Tanpa Nama',
+              nama_pelapor: item.nama_pelapor || item.pelapor || 'Pelapor Anonim',
+              tanggal_kejadian: item.tanggal_kejadian || item.created_at || '',
+              status_barang: item.status_barang || item.jenis_laporan || 'hilang',
+              kategori: item.kategori || '',
+              lokasi_kejadian: item.lokasi_kejadian || '',
+              deskripsi: item.deskripsi || '',
+              foto_barang: item.foto_barang || '',
+            }));
+          }
+        }
+      } catch { }
+
+      if (allReports.length === 0) {
+        showToast('Ekspor Gagal', 'Tidak ada data laporan untuk diekspor.', 'error');
+        setIsExporting(false);
+        return;
+      }
+
+      const formatStatus = (st?: string) => {
+        const s = String(st || '').toLowerCase();
+        if (s === 'hilang' || s === 'belum_ditemukan') return 'Hilang';
+        if (s === 'ditemukan') return 'Ditemukan';
+        if (s === 'sudah_dikembalikan' || s === 'dikembalikan') return 'Sudah Dikembalikan';
+        return st || '-';
+      };
+
+      const formatDate = (val?: string) => {
+        if (!val) return '-';
+        const d = new Date(val);
+        if (isNaN(d.getTime())) return String(val);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      };
+
+      const headers = ['ID Laporan', 'Nama Barang', 'Pelapor', 'Tanggal Kejadian', 'Status', 'Kategori', 'Lokasi', 'Deskripsi'];
+      const rows = allReports.map((r) => [
+        `"${r.id_display || `#LF-${r.id}`}"`,
+        `"${(r.nama_barang || '').replace(/"/g, '""')}"`,
+        `"${(r.nama_pelapor || '').replace(/"/g, '""')}"`,
+        `"${formatDate(r.tanggal_kejadian)}"`,
+        `"${formatStatus(r.status_barang)}"`,
+        `"${(r.kategori || '').replace(/"/g, '""')}"`,
+        `"${(r.lokasi_kejadian || '').replace(/"/g, '""')}"`,
+        `"${(r.deskripsi || '').replace(/"/g, '""')}"`,
+      ]);
+
+      const csvContent = '\uFEFFsep=,\r\n' + [headers.map((h) => `"${h}"`).join(','), ...rows.map((e) => e.join(','))].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = `laporan_lost_and_found_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(downloadUrl);
+
+      showToast('Ekspor Berhasil', `Sebanyak ${allReports.length} data laporan berhasil diunduh ke CSV.`, 'success');
+    } catch (err) {
+      console.error('Export CSV error:', err);
+      showToast('Ekspor Gagal', 'Terjadi kesalahan saat mengekspor laporan.', 'error');
+    } finally {
+      setIsExporting(false);
     }
-
-    const headers = ['ID', 'Nama Barang', 'Pelapor', 'Tanggal', 'Status', 'Kategori', 'Lokasi'];
-    const rows = reports.map((r) => [
-      `"${r.id_display}"`,
-      `"${r.nama_barang.replace(/"/g, '""')}"`,
-      `"${r.nama_pelapor.replace(/"/g, '""')}"`,
-      `"${r.tanggal_kejadian}"`,
-      `"${r.status_barang}"`,
-      `"${(r.kategori || '').replace(/"/g, '""')}"`,
-      `"${(r.lokasi_kejadian || '').replace(/"/g, '""')}"`,
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `laporan_lost_and_found_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    showToast('Ekspor Berhasil', 'File laporan CSV berhasil diunduh.', 'success');
   };
 
-  // Quick ticket search
   const handleQuickVerifySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setQuickLookupError('');
@@ -444,7 +526,6 @@ export const AdminDashboardContent: React.FC = () => {
     }
   };
 
-  // Metrics
   const totalCount = reports.length;
   const hilangCount = reports.filter((r) => r.status_barang === 'hilang' || r.status_barang === 'belum_ditemukan').length;
   const ditemukanCount = reports.filter((r) => r.status_barang === 'ditemukan').length;
@@ -453,7 +534,6 @@ export const AdminDashboardContent: React.FC = () => {
   ).length;
   const pendingClaimsCount = claims.filter((c) => c.status_klaim === 'menunggu').length;
 
-  // Category breakdown
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {};
     reports.forEach((r) => {
@@ -463,7 +543,6 @@ export const AdminDashboardContent: React.FC = () => {
     return Object.entries(map).sort((a, b) => b[1] - a[1]);
   }, [reports]);
 
-  // Location breakdown
   const locationCounts = useMemo(() => {
     const map: Record<string, number> = {};
     reports.forEach((r) => {
@@ -475,7 +554,6 @@ export const AdminDashboardContent: React.FC = () => {
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 4);
   }, [reports]);
 
-  // 5 Most Recent reports
   const recentReports = useMemo(() => {
     return reports.slice(0, 5);
   }, [reports]);
@@ -516,7 +594,6 @@ export const AdminDashboardContent: React.FC = () => {
 
   return (
     <div className="space-y-8 animate-fadeIn">
-      {/* Toast Notification */}
       {toast && (
         <div className="fixed top-20 right-6 z-50 max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-center gap-3 transition-all">
           <div
@@ -557,7 +634,6 @@ export const AdminDashboardContent: React.FC = () => {
         </div>
       )}
 
-      {/* Top Welcome Banner */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
@@ -597,19 +673,26 @@ export const AdminDashboardContent: React.FC = () => {
           <button
             onClick={handleExportCSV}
             type="button"
-            className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold shadow-xs transition-colors cursor-pointer"
+            disabled={isExporting}
+            className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+            title="Unduh seluruh data laporan dalam format CSV (Excel)"
           >
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            <span>Ekspor CSV</span>
+            {isExporting ? (
+              <svg className="w-4 h-4 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+            )}
+            <span>{isExporting ? 'Mengekspor...' : 'Ekspor CSV'}</span>
           </button>
         </div>
       </div>
 
-      {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {/* Total Laporan */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -627,7 +710,6 @@ export const AdminDashboardContent: React.FC = () => {
           </div>
         </div>
 
-        {/* Barang Hilang */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -646,7 +728,6 @@ export const AdminDashboardContent: React.FC = () => {
           </div>
         </div>
 
-        {/* Barang Ditemukan */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-gray-100 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -664,7 +745,6 @@ export const AdminDashboardContent: React.FC = () => {
           </div>
         </div>
 
-        {/* Tiket Klaim Menunggu */}
         <Link
           href="/kelola-klaim"
           className="bg-white rounded-2xl sm:rounded-3xl p-6 border border-amber-200/80 shadow-xs flex items-center gap-4 hover:shadow-md transition-shadow group"
@@ -688,7 +768,6 @@ export const AdminDashboardContent: React.FC = () => {
         </Link>
       </div>
 
-      {/* Quick Lookup Bar for Ticket Code */}
       <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 rounded-3xl p-6 text-white shadow-md">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
@@ -733,7 +812,6 @@ export const AdminDashboardContent: React.FC = () => {
         )}
       </div>
 
-      {/* Incoming Claims Section */}
       <div className="bg-white rounded-3xl border border-gray-100 shadow-xs overflow-hidden">
         <div className="p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -838,9 +916,7 @@ export const AdminDashboardContent: React.FC = () => {
         </div>
       </div>
 
-      {/* Analytics Breakdown Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Status Distribution */}
         <div className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-xs space-y-5">
           <div className="flex items-center justify-between">
             <div>
@@ -898,7 +974,6 @@ export const AdminDashboardContent: React.FC = () => {
           </div>
         </div>
 
-        {/* Hotspots & Categories */}
         <div className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-xs space-y-5">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-gray-900">
@@ -1101,7 +1176,6 @@ export const AdminDashboardContent: React.FC = () => {
         </div>
       </div>
 
-      {/* Verification Modal for Quick Lookup */}
       {selectedClaim && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 animate-fadeIn">
           <div className="min-h-full flex items-center justify-center py-2 sm:py-6">
@@ -1109,7 +1183,6 @@ export const AdminDashboardContent: React.FC = () => {
               style={{ maxHeight: 'calc(100vh - 2.5rem)' }}
               className="bg-white rounded-2xl sm:rounded-3xl max-w-2xl w-full flex flex-col shadow-2xl border border-gray-100 overflow-hidden my-auto"
             >
-              {/* Modal Header (Fixed at top) */}
               <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between shrink-0 bg-white">
                 <div>
                   <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider block">
@@ -1131,7 +1204,6 @@ export const AdminDashboardContent: React.FC = () => {
                 </button>
               </div>
 
-              {/* Modal Body (Scrollable with explicit min-height 0) */}
               <div
                 style={{ minHeight: 0 }}
                 className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-4 overscroll-contain"
@@ -1266,7 +1338,6 @@ export const AdminDashboardContent: React.FC = () => {
                 </div>
               </div>
 
-              {/* Modal Footer (Fixed at bottom) */}
               <div className="p-3.5 sm:p-4 border-t border-gray-100 flex items-center justify-end gap-3 shrink-0 bg-gray-50/90">
                 <button
                   type="button"
