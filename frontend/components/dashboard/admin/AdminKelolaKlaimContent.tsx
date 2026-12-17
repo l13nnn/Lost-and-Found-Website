@@ -405,29 +405,12 @@ export const AdminKelolaKlaimContent: React.FC = () => {
 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 mb-1">
-            <Link href="/dashboard" className="hover:underline">Dashboard Admin</Link>
-            <span>/</span>
-            <span className="text-gray-400">Verifikasi Tiket Klaim</span>
-          </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
             Verifikasi Tiket Klaim Pengambilan Barang
           </h1>
           <p className="mt-1 text-sm text-gray-500">
             Periksa kode tiket pengambilan dari siswa, cocokkan deskripsi bukti ciri khusus, dan selesaikan serah terima barang.
           </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link
-            href="/kelola-laporan"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold shadow-xs transition-colors"
-          >
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-            </svg>
-            <span>Kelola Laporan</span>
-          </Link>
         </div>
       </div>
 
@@ -437,7 +420,7 @@ export const AdminKelolaKlaimContent: React.FC = () => {
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
             </svg>
-            Pemeriksaan Langsung di Ruang Piket / TU
+            Pemeriksaan Langsung di Ruang Guru SMK Tri Ratna
           </div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
             Verifikasi Kode Tiket Siswa
@@ -628,9 +611,26 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                 filteredClaims.map((claim) => (
                   <tr key={claim.id_klaim} className="hover:bg-gray-50/70 transition-colors">
                     <td className="py-4 px-6 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50/80 px-2 py-1 rounded-lg border border-blue-200/70">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`font-mono text-xs font-bold px-2 py-1 rounded-lg border ${
+                            claim.jenis_laporan === 'hilang' || claim.nomor_tiket?.startsWith('INF-')
+                              ? 'text-indigo-700 bg-indigo-50/80 border-indigo-200/70'
+                              : 'text-blue-700 bg-blue-50/80 border-blue-200/70'
+                          }`}
+                        >
                           {claim.nomor_tiket}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            claim.jenis_laporan === 'hilang' || claim.nomor_tiket?.startsWith('INF-')
+                              ? 'bg-indigo-100 text-indigo-700'
+                              : 'bg-blue-100 text-blue-700'
+                          }`}
+                        >
+                          {claim.jenis_laporan === 'hilang' || claim.nomor_tiket?.startsWith('INF-')
+                            ? 'Info Temuan'
+                            : 'Tiket Klaim'}
                         </span>
                         <button
                           type="button"
@@ -733,10 +733,14 @@ export const AdminKelolaKlaimContent: React.FC = () => {
               <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between shrink-0 bg-white">
                 <div>
                   <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider block">
-                    Detail Tiket Verifikasi Pengambilan
+                    {selectedClaim.jenis_laporan === 'hilang' || selectedClaim.nomor_tiket?.startsWith('INF-')
+                      ? 'Detail Informasi Temuan Barang'
+                      : 'Detail Tiket Verifikasi Pengambilan'}
                   </span>
                   <h3 className="text-base sm:text-xl font-extrabold text-gray-900 mt-0.5">
-                    Tiket #{selectedClaim.nomor_tiket}
+                    {selectedClaim.jenis_laporan === 'hilang' || selectedClaim.nomor_tiket?.startsWith('INF-')
+                      ? `Info #${selectedClaim.nomor_tiket}`
+                      : `Tiket #${selectedClaim.nomor_tiket}`}
                   </h3>
                 </div>
                 <button
@@ -790,7 +794,9 @@ export const AdminKelolaKlaimContent: React.FC = () => {
 
                   <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-100 space-y-3">
                     <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider block">
-                      IDENTITAS PENGIKUT KLAIM
+                      {selectedClaim.jenis_laporan === 'hilang' || selectedClaim.nomor_tiket?.startsWith('INF-')
+                        ? 'IDENTITAS PEMBERI INFO TEMUAN'
+                        : 'IDENTITAS PENGIKUT KLAIM'}
                     </span>
 
                     <div className="space-y-1 text-xs">
@@ -904,7 +910,15 @@ export const AdminKelolaKlaimContent: React.FC = () => {
                         className="w-4 h-4 text-emerald-600 rounded"
                       />
                       <span>
-                        Otomatis ubah status barang laporan ini menjadi <strong>&quot;Sudah Dikembalikan&quot;</strong> di bagian user.
+                        Otomatis ubah status barang laporan ini menjadi{' '}
+                        <strong>
+                          &quot;
+                          {selectedClaim.jenis_laporan === 'hilang' && newStatus === 'diverifikasi'
+                            ? 'Ditemukan'
+                            : 'Sudah Dikembalikan'}
+                          &quot;
+                        </strong>{' '}
+                        di bagian user.
                       </span>
                     </label>
                   )}

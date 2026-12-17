@@ -1,44 +1,58 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import {
+  DEFAULT_SCHOOL_LOCATIONS,
+  fetchAvailableLocations,
+  mergeAndDeduplicateLocations,
+} from '@/lib/locations';
 
-export const SCHOOL_LOCATIONS = [
-  'Parkiran',
-  'Cetya',
-  'Lobby',
-  'Kantin',
-  'Perpustakaan',
-  'Lapangan Bawah',
-  'Lab Multimedia',
-  'Lab Komputer 1',
-  'Lab Komputer 2',
-  'Studio Foto',
-  'Ruang Kelas 10 AK',
-  'Ruang Kelas 10 DKV',
-  'Ruang Kelas 10 RPL',
-  'Ruang Kelas 11 AK',
-  'Ruang Kelas 11 DKV 1',
-  'Ruang Kelas 11 DKV 2',
-  'Ruang Kelas 11 RPL',
-  'Ruang Kelas 12 AK',
-  'Ruang Kelas 12 DKV',
-  'Ruang Kelas 12 RPL',
-  'Ruang Guru',
-  'Lapangan Atas',
-  'Toilet',
-];
+export const SCHOOL_LOCATIONS = DEFAULT_SCHOOL_LOCATIONS;
 
 interface LocationSelectProps {
   value: string;
   onChange: (value: string) => void;
+  locations?: string[];
   className?: string;
 }
 
 export const LocationSelect: React.FC<LocationSelectProps> = ({
   value,
   onChange,
+  locations: propLocations,
   className = '',
 }) => {
+  const [fetchedLocations, setFetchedLocations] = useState<string[]>(DEFAULT_SCHOOL_LOCATIONS);
+
+  useEffect(() => {
+    if (propLocations) return;
+    let isMounted = true;
+
+    const load = async () => {
+      const list = await fetchAvailableLocations();
+      if (isMounted) {
+        setFetchedLocations(list);
+      }
+    };
+
+    load();
+
+    const handleUpdated = () => {
+      load();
+    };
+    window.addEventListener('laporanLocationsUpdated', handleUpdated);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('laporanLocationsUpdated', handleUpdated);
+    };
+  }, [propLocations]);
+
+  const baseList = propLocations ?? fetchedLocations;
+  const options = value
+    ? mergeAndDeduplicateLocations([value], baseList)
+    : baseList;
+
   return (
     <div className={`relative flex items-center ${className}`}>
       <div className="absolute left-3.5 pointer-events-none text-gray-400 flex items-center justify-center">
@@ -70,7 +84,7 @@ export const LocationSelect: React.FC<LocationSelectProps> = ({
         className="w-full appearance-none bg-white rounded-xl pl-9 pr-9 py-3 text-sm font-medium text-gray-800 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-sm cursor-pointer"
       >
         <option value="">Semua Lokasi</option>
-        {SCHOOL_LOCATIONS.map((loc) => (
+        {options.map((loc) => (
           <option key={loc} value={loc}>
             {loc}
           </option>

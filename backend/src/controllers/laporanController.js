@@ -3,6 +3,11 @@ const path = require('path');
 const LaporanModel = require('../models/laporanModel');
 const KlaimModel = require('../models/klaimModel');
 const { successResponse, errorResponse } = require('../utils/response');
+const {
+  DEFAULT_SCHOOL_LOCATIONS,
+  normalizeFullLocation,
+  mergeAndDeduplicateLocations
+} = require('../utils/locationHelper');
 
 const removeFile = (filePath) => {
   if (!filePath) return;
@@ -34,12 +39,14 @@ const LaporanController = {
       if (status_barang === 'sudah_dikembalikan') status_barang = 'dikembalikan';
       const foto_barang = req.file ? `/uploads/${req.file.filename}` : null;
 
+      const normalizedLocation = normalizeFullLocation(lokasi_kejadian) || String(lokasi_kejadian || '').trim();
+
       const newId = await LaporanModel.create({
         id_user: req.user.id_user,
         jenis_laporan,
         nama_barang,
         kategori,
-        lokasi_kejadian,
+        lokasi_kejadian: normalizedLocation,
         tanggal_kejadian,
         deskripsi,
         foto_barang,
@@ -151,7 +158,9 @@ const LaporanController = {
       if (jenis_laporan !== undefined) updateData.jenis_laporan = jenis_laporan;
       if (nama_barang !== undefined) updateData.nama_barang = nama_barang;
       if (kategori !== undefined) updateData.kategori = kategori;
-      if (lokasi_kejadian !== undefined) updateData.lokasi_kejadian = lokasi_kejadian;
+      if (lokasi_kejadian !== undefined) {
+        updateData.lokasi_kejadian = normalizeFullLocation(lokasi_kejadian) || String(lokasi_kejadian || '').trim();
+      }
       if (tanggal_kejadian !== undefined) updateData.tanggal_kejadian = tanggal_kejadian;
       if (deskripsi !== undefined) updateData.deskripsi = deskripsi;
       if (status_barang !== undefined) {
@@ -233,9 +242,21 @@ const LaporanController = {
         } catch (_) {}
       }
 
+      if (id_user && Number(laporan.id_user) === Number(id_user)) {
+        return errorResponse(
+          res,
+          laporan.jenis_laporan === 'hilang'
+            ? 'Anda tidak dapat mengirim informasi temuan pada laporan yang Anda buat sendiri.'
+            : 'Anda tidak dapat mengklaim barang pada laporan yang Anda buat sendiri.',
+          null,
+          403
+        );
+      }
+
+      const isFoundInfo = laporan.jenis_laporan === 'hilang';
       const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-      const ticketNumber = `TKT-${datePart}-${id}-${randomSuffix}`;
+      const recordCode = `${isFoundInfo ? 'INF' : 'TKT'}-${datePart}-${id}-${randomSuffix}`;
 
       const nama = pengirim_nama || req.user?.nama_lengkap || 'Siswa Tri Ratna';
       const kontak = pengirim_kontak || req.user?.email || 'Tidak dicantumkan';
@@ -243,7 +264,7 @@ const LaporanController = {
       const klaimId = await KlaimModel.create({
         id_laporan: parseInt(id, 10),
         id_user,
-        nomor_tiket: ticketNumber,
+        nomor_tiket: recordCode,
         nama_pengklaim: nama,
         kontak_pengklaim: kontak,
         pesan_klaim: pesan
@@ -252,35 +273,63 @@ const LaporanController = {
       const schoolEmail = process.env.SCHOOL_CONTACT_EMAIL || 'lostfound@triratna.sch.id';
       const schoolPhone = process.env.SCHOOL_CONTACT_PHONE || '+6281234567890';
 
-      const claimTicket = {
+      const contactResponseData = {
         id_klaim: klaimId,
         id_laporan: parseInt(id, 10),
+        interaction_type: isFoundInfo ? 'info_temuan' : 'klaim',
         nama_barang: laporan.nama_barang,
         jenis_laporan: laporan.jenis_laporan,
-        ticket_number: ticketNumber,
-        nomor_tiket: ticketNumber,
+        ticket_number: isFoundInfo ? null : recordCode,
+        nomor_tiket: isFoundInfo ? null : recordCode,
+        reference_code: recordCode,
         status_klaim: 'menunggu',
         pesan_klaim: pesan,
         pengirim: {
           nama: nama,
           kontak: kontak
         },
+        pelapor: isFoundInfo
+          ? {
+              nama: laporan.nama_pelapor || 'Pembuat Laporan',
+              email: laporan.email_pelapor || null
+            }
+          : undefined,
         kontak_resmi_sekolah: {
           petugas: 'Tim Tata Tertib / Kesiswaan SMK Tri Ratna',
           email: schoolEmail,
           whatsapp: schoolPhone,
           lokasi_pengambilan: 'Ruang Guru / Tata Usaha SMK Tri Ratna'
         },
-        instruksi:
-          'Nomor tiket klaim Anda telah dicatat di sistem admin. Silakan datangi Ruang Guru / Tata Usaha SMK Tri Ratna dengan menunjukkan nomor tiket ini untuk verifikasi barang.'
+        instruksi: isFoundInfo
+          ? 'Terima kasih! Informasi temuan Anda telah diteruskan ke sistem admin. Jika Anda mengamankan barang fisiknya, silakan titipkan ke Ruang Guru / Pos Satpam SMK Tri Ratna.'
+          : 'Nomor tiket klaim Anda telah dicatat di sistem admin. Silakan datangi Ruang Guru / Tata Usaha SMK Tri Ratna dengan menunjukkan nomor tiket ini untuk verifikasi barang.'
       };
 
       return successResponse(
         res,
-        'Tiket klaim berhasil dibuat dan tersimpan di sistem admin. Tunjukkan tiket ini untuk verifikasi pengambilan barang.',
-        claimTicket,
+        isFoundInfo
+          ? 'Informasi temuan berhasil dikirim dan dicatat untuk diteruskan ke pelapor dan admin.'
+          : 'Tiket klaim berhasil dibuat dan tersimpan di sistem admin. Tunjukkan tiket ini untuk verifikasi pengambilan barang.',
+        contactResponseData,
         201
       );
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async getLocations(req, res, next) {
+    try {
+      const rawLocations = await LaporanModel.getDistinctLocations();
+      const locations = mergeAndDeduplicateLocations(rawLocations);
+      const defaultKeys = new Set(DEFAULT_SCHOOL_LOCATIONS.map((l) => l.toLowerCase()));
+      const customLocations = locations.filter((loc) => !defaultKeys.has(loc.toLowerCase()));
+
+      return successResponse(res, 'Locations retrieved successfully.', {
+        locations,
+        defaultLocations: DEFAULT_SCHOOL_LOCATIONS,
+        customLocations
+      });
     } catch (error) {
       next(error);
     }

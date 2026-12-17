@@ -4,11 +4,17 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { SCHOOL_LOCATIONS } from '@/components/shared/LocationSelect';
+import {
+  fetchAvailableLocations,
+  mergeAndDeduplicateLocations,
+  parseLocationParts,
+} from '@/lib/locations';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 
 export interface ItemData {
   id: number | string;
   id_laporan?: number | string;
+  id_user?: number;
   nama_barang: string;
   kategori: string;
   jenis_laporan?: 'hilang' | 'ditemukan' | string;
@@ -57,7 +63,22 @@ export const CariBarangContent: React.FC = () => {
   const [isContactDialogOpen, setIsContactDialogOpen] = useState(false);
 
   const [items, setItems] = useState<ItemData[]>([]);
+  const [serverLocations, setServerLocations] = useState<string[]>(SCHOOL_LOCATIONS);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const userJson = localStorage.getItem('user');
+      if (userJson) {
+        try {
+          const parsed = JSON.parse(userJson);
+          if (parsed?.id_user) setCurrentUserId(Number(parsed.id_user));
+        } catch {
+        }
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -92,6 +113,7 @@ export const CariBarangContent: React.FC = () => {
               return {
                 id: item.id_laporan ?? item.id,
                 id_laporan: item.id_laporan ?? item.id,
+                id_user: item.id_user ? Number(item.id_user) : undefined,
                 nama_barang: item.nama_barang || 'Barang Tanpa Nama',
                 kategori: item.kategori || 'Lainnya',
                 jenis_laporan: item.jenis_laporan || 'hilang',
@@ -117,12 +139,29 @@ export const CariBarangContent: React.FC = () => {
       }
     };
 
+    const loadLocations = async () => {
+      const list = await fetchAvailableLocations();
+      if (isMounted) {
+        setServerLocations(list);
+      }
+    };
+
     fetchApiReports();
+    loadLocations();
+
+    window.addEventListener('laporanLocationsUpdated', loadLocations);
 
     return () => {
       isMounted = false;
+      window.removeEventListener('laporanLocationsUpdated', loadLocations);
     };
   }, []);
+
+  const availableLocationOptions = useMemo(() => {
+    const fromItems = items.map((i) => i.lokasi_kejadian).filter(Boolean);
+    const extra = selectedLocation ? [selectedLocation, ...fromItems] : fromItems;
+    return mergeAndDeduplicateLocations(extra, serverLocations);
+  }, [items, serverLocations, selectedLocation]);
 
   const handleToggleAllCategories = () => {
     if (!allCategoriesSelected) {
@@ -229,9 +268,11 @@ export const CariBarangContent: React.FC = () => {
       }
 
       if (selectedLocation.trim()) {
-        const matchesLoc = item.lokasi_kejadian
-          .toLowerCase()
-          .includes(selectedLocation.toLowerCase());
+        const targetLoc = selectedLocation.toLowerCase().trim();
+        const itemArea = parseLocationParts(item.lokasi_kejadian).area.toLowerCase();
+        const matchesLoc =
+          itemArea === targetLoc ||
+          item.lokasi_kejadian.toLowerCase().includes(targetLoc);
         if (!matchesLoc) return false;
       }
 
@@ -414,7 +455,7 @@ export const CariBarangContent: React.FC = () => {
                   className="w-full appearance-none bg-white rounded-xl pl-3.5 pr-8 py-2.5 text-xs sm:text-sm font-medium text-gray-700 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs cursor-pointer"
                 >
                   <option value="">Semua Lokasi</option>
-                  {SCHOOL_LOCATIONS.map((loc) => (
+                  {availableLocationOptions.map((loc) => (
                     <option key={loc} value={loc}>
                       {loc}
                     </option>
@@ -840,25 +881,47 @@ export const CariBarangContent: React.FC = () => {
               </div>
 
               <div className="mt-6 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsContactDialogOpen(true)}
-                  className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all cursor-pointer"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-                    />
-                  </svg>
-                  <span>
-                    {selectedItem.jenis_laporan === 'hilang'
-                      ? 'Hubungi Pelapor'
-                      : 'Hubungi Penemu'}
-                  </span>
-                </button>
+                {currentUserId && selectedItem.id_user && Number(currentUserId) === Number(selectedItem.id_user) ? (
+                  <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 space-y-2.5">
+                    <p className="font-semibold">
+                      Ini adalah laporan yang Anda buat sendiri. Anda tidak dapat mengklaim atau mengirim info temuan untuk laporan ini.
+                    </p>
+                    <Link
+                      href="/laporan-saya"
+                      className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center transition-colors"
+                    >
+                      Kelola di Laporan Saya
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <Link
+                      href={`/barang/${selectedItem.id_laporan ?? selectedItem.id}`}
+                      className="flex-1 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
+                        />
+                      </svg>
+                      <span>
+                        {selectedItem.jenis_laporan === 'hilang'
+                          ? 'Beri Informasi Temuan'
+                          : 'Klaim Barang Ini'}
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setIsContactDialogOpen(true)}
+                      className="py-3 px-4 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-sm flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      Info Kontak
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

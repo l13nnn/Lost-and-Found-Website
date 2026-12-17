@@ -2,6 +2,8 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { LocationCombobox } from '@/components/shared/LocationCombobox';
+import { combineLocationParts } from '@/lib/locations';
 
 export interface FormValues {
   jenis_laporan: 'hilang' | 'ditemukan';
@@ -40,7 +42,8 @@ export const BuatLaporanForm: React.FC = () => {
   const [statusBarang, setStatusBarang] = useState<'hilang' | 'ditemukan' | 'dikembalikan'>('hilang');
   const [namaBarang, setNamaBarang] = useState('');
   const [kategori, setKategori] = useState('Elektronik & Gadget');
-  const [lokasiKejadian, setLokasiKejadian] = useState('');
+  const [lokasiArea, setLokasiArea] = useState('');
+  const [lokasiDetail, setLokasiDetail] = useState('');
   const [tanggalKejadian, setTanggalKejadian] = useState(getTodayDateString);
 
   const handleSelectJenis = (type: 'hilang' | 'ditemukan') => {
@@ -149,8 +152,9 @@ export const BuatLaporanForm: React.FC = () => {
       setErrorMessage('Silakan pilih Kategori barang.');
       return;
     }
-    if (!lokasiKejadian.trim()) {
-      setErrorMessage('Silakan isi Lokasi Terakhir / Ditemukan.');
+    const combinedLocation = combineLocationParts(lokasiArea, lokasiDetail);
+    if (!combinedLocation) {
+      setErrorMessage('Silakan pilih atau isi Lokasi Terakhir / Ditemukan.');
       return;
     }
     if (!tanggalKejadian) {
@@ -173,7 +177,7 @@ export const BuatLaporanForm: React.FC = () => {
       formData.append('status_barang', statusBarang);
       formData.append('nama_barang', namaBarang.trim());
       formData.append('kategori', kategori);
-      formData.append('lokasi_kejadian', lokasiKejadian.trim());
+      formData.append('lokasi_kejadian', combinedLocation);
       formData.append('tanggal_kejadian', tanggalKejadian);
       formData.append('deskripsi', deskripsi.trim());
 
@@ -201,6 +205,9 @@ export const BuatLaporanForm: React.FC = () => {
         throw new Error(result?.message || 'Gagal menyimpan laporan ke server.');
       }
 
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('laporanLocationsUpdated'));
+      }
       setSuccessMessage('Laporan berhasil dikirim! Mengalihkan ke dashboard...');
       setTimeout(() => {
         router.push('/dashboard');
@@ -250,7 +257,7 @@ export const BuatLaporanForm: React.FC = () => {
         <div className="space-y-5">
           <div>
             <label className="text-sm font-bold text-gray-800 block mb-0.5">
-              Jenis Laporan
+              Jenis Laporan <span className="text-red-500">*</span>
             </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -336,7 +343,7 @@ export const BuatLaporanForm: React.FC = () => {
 
           <div>
             <label className="text-sm font-bold text-gray-800 block mb-0.5">
-              Status Barang
+              Status Barang <span className="text-red-500">*</span>
             </label>
 
             <div className="rounded-2xl border border-gray-200 bg-white divide-y divide-gray-100 overflow-hidden shadow-xs">
@@ -449,7 +456,7 @@ export const BuatLaporanForm: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
             <label className="text-sm font-semibold text-gray-800 mb-2 block">
-              Nama Barang
+              Nama Barang <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
@@ -462,7 +469,7 @@ export const BuatLaporanForm: React.FC = () => {
 
           <div>
             <label className="text-sm font-semibold text-gray-800 mb-2 block">
-              Kategori
+              Kategori <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <select
@@ -485,23 +492,22 @@ export const BuatLaporanForm: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-start">
           <div>
             <label className="text-sm font-semibold text-gray-800 mb-2 block">
-              Lokasi Terakhir / Ditemukan
+              Lokasi Terakhir / Ditemukan <span className="text-red-500">*</span>
             </label>
-            <input
-              type="text"
-              value={lokasiKejadian}
-              onChange={(e) => setLokasiKejadian(e.target.value)}
-              placeholder="Contoh: Di kantin"
-              className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50/40 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:bg-white transition-all"
+            <LocationCombobox
+              area={lokasiArea}
+              detail={lokasiDetail}
+              onAreaChange={setLokasiArea}
+              onDetailChange={setLokasiDetail}
             />
           </div>
 
           <div>
             <label className="text-sm font-semibold text-gray-800 mb-2 block">
-              Tanggal
+              Tanggal <span className="text-red-500">*</span>
             </label>
             <div
               onClick={() => {
@@ -544,7 +550,7 @@ export const BuatLaporanForm: React.FC = () => {
 
         <div>
           <label className="text-sm font-semibold text-gray-800 mb-2 block">
-            Foto Barang
+            Foto Barang <span className="text-red-500">*</span>
           </label>
           <input
             ref={fileInputRef}
@@ -633,7 +639,7 @@ export const BuatLaporanForm: React.FC = () => {
 
         <div>
           <label className="text-sm font-semibold text-gray-800 mb-2 block">
-            Deskripsi / Ciri-ciri Khusus
+            Deskripsi / Ciri-ciri Khusus <span className="text-red-500">*</span>
           </label>
           <textarea
             rows={4}

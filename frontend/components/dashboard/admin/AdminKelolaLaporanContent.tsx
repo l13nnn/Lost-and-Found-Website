@@ -2,6 +2,11 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import {
+  DEFAULT_SCHOOL_LOCATIONS,
+  mergeAndDeduplicateLocations,
+  parseLocationParts,
+} from '@/lib/locations';
 
 export interface AdminReport {
   id: string | number;
@@ -140,6 +145,7 @@ export const AdminKelolaLaporanContent: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'semua' | 'hilang' | 'ditemukan' | 'dikembalikan' | 'spam'>('semua');
   const [categoryFilter, setCategoryFilter] = useState('Semua Kategori');
+  const [locationFilter, setLocationFilter] = useState('Semua Lokasi');
 
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
@@ -275,6 +281,11 @@ export const AdminKelolaLaporanContent: React.FC = () => {
     return { semua: reports.length, hilang, ditemukan, dikembalikan, spam };
   }, [reports]);
 
+  const availableLocations = useMemo(() => {
+    const fromReports = reports.map((r) => r.lokasi_kejadian || '').filter(Boolean);
+    return mergeAndDeduplicateLocations(fromReports, DEFAULT_SCHOOL_LOCATIONS);
+  }, [reports]);
+
   const filteredReports = useMemo(() => {
     let list = reports;
 
@@ -294,6 +305,15 @@ export const AdminKelolaLaporanContent: React.FC = () => {
       list = list.filter((r) => (r.kategori || '').toLowerCase() === categoryFilter.toLowerCase());
     }
 
+    if (locationFilter !== 'Semua Lokasi') {
+      const target = locationFilter.toLowerCase();
+      list = list.filter((r) => {
+        const raw = r.lokasi_kejadian || '';
+        const area = parseLocationParts(raw).area.toLowerCase();
+        return area === target || raw.toLowerCase().includes(target);
+      });
+    }
+
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
       list = list.filter((r) => {
@@ -309,7 +329,7 @@ export const AdminKelolaLaporanContent: React.FC = () => {
     }
 
     return list;
-  }, [reports, statusFilter, categoryFilter, searchQuery]);
+  }, [reports, statusFilter, categoryFilter, locationFilter, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredReports.length / itemsPerPage));
   const paginatedReports = useMemo(() => {
@@ -817,7 +837,7 @@ export const AdminKelolaLaporanContent: React.FC = () => {
           )}
         </div>
 
-        <div className="w-full md:w-56">
+        <div className="w-full md:w-48">
           <select
             value={categoryFilter}
             onChange={(e) => {
@@ -834,13 +854,32 @@ export const AdminKelolaLaporanContent: React.FC = () => {
           </select>
         </div>
 
-        {(searchQuery || statusFilter !== 'semua' || categoryFilter !== 'Semua Kategori') && (
+        <div className="w-full md:w-48">
+          <select
+            value={locationFilter}
+            onChange={(e) => {
+              setLocationFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full bg-gray-50/50 hover:bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm text-gray-700 font-medium shadow-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
+          >
+            <option value="Semua Lokasi">Semua Lokasi</option>
+            {availableLocations.map((loc) => (
+              <option key={loc} value={loc}>
+                {loc}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {(searchQuery || statusFilter !== 'semua' || categoryFilter !== 'Semua Kategori' || locationFilter !== 'Semua Lokasi') && (
           <button
             type="button"
             onClick={() => {
               setSearchQuery('');
               setStatusFilter('semua');
               setCategoryFilter('Semua Kategori');
+              setLocationFilter('Semua Lokasi');
               setCurrentPage(1);
             }}
             className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline shrink-0"

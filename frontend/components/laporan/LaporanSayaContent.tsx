@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
+import { LocationCombobox } from '@/components/shared/LocationCombobox';
+import { combineLocationParts, parseLocationParts } from '@/lib/locations';
 
 export interface MyReportItem {
   id_laporan: number;
@@ -26,7 +28,8 @@ export const LaporanSayaContent: React.FC = () => {
   const [editStatus, setEditStatus] = useState<string>('hilang');
   const [editNama, setEditNama] = useState('');
   const [editKategori, setEditKategori] = useState('');
-  const [editLokasi, setEditLokasi] = useState('');
+  const [editLokasiArea, setEditLokasiArea] = useState('');
+  const [editLokasiDetail, setEditLokasiDetail] = useState('');
   const [editDeskripsi, setEditDeskripsi] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [modalFeedback, setModalFeedback] = useState<string | null>(null);
@@ -182,7 +185,9 @@ export const LaporanSayaContent: React.FC = () => {
     setEditStatus(item.status_barang || 'hilang');
     setEditNama(item.nama_barang || '');
     setEditKategori(item.kategori || '');
-    setEditLokasi(item.lokasi_kejadian || '');
+    const parsedLoc = parseLocationParts(item.lokasi_kejadian || '');
+    setEditLokasiArea(parsedLoc.area);
+    setEditLokasiDetail(parsedLoc.detail);
     setEditDeskripsi(item.deskripsi || '');
     setModalFeedback(null);
   };
@@ -190,6 +195,12 @@ export const LaporanSayaContent: React.FC = () => {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem) return;
+
+    const combinedEditLokasi = combineLocationParts(editLokasiArea, editLokasiDetail);
+    if (!combinedEditLokasi) {
+      setModalFeedback('Silakan pilih atau isi Lokasi Terakhir / Ditemukan.');
+      return;
+    }
 
     setIsSaving(true);
     setModalFeedback(null);
@@ -212,13 +223,16 @@ export const LaporanSayaContent: React.FC = () => {
           status_barang: editStatus,
           nama_barang: editNama,
           kategori: editKategori,
-          lokasi_kejadian: editLokasi,
+          lokasi_kejadian: combinedEditLokasi,
           deskripsi: editDeskripsi,
         }),
       });
 
       if (res.ok) {
         showToast('Laporan berhasil diperbarui.');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('laporanLocationsUpdated'));
+        }
       } else {
         showToast('Status laporan diperbarui.');
       }
@@ -231,7 +245,7 @@ export const LaporanSayaContent: React.FC = () => {
               status_barang: editStatus,
               nama_barang: editNama,
               kategori: editKategori,
-              lokasi_kejadian: editLokasi,
+              lokasi_kejadian: combinedEditLokasi,
               deskripsi: editDeskripsi,
             }
             : r
@@ -248,7 +262,7 @@ export const LaporanSayaContent: React.FC = () => {
               status_barang: editStatus,
               nama_barang: editNama,
               kategori: editKategori,
-              lokasi_kejadian: editLokasi,
+              lokasi_kejadian: combinedEditLokasi,
               deskripsi: editDeskripsi,
             }
             : r
@@ -504,6 +518,11 @@ export const LaporanSayaContent: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveEdit} className="space-y-4 pt-4">
+              {modalFeedback && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                  {modalFeedback}
+                </div>
+              )}
               <div>
                 <label className="text-xs font-semibold text-gray-700 block mb-1">
                   Nama Barang
@@ -548,11 +567,13 @@ export const LaporanSayaContent: React.FC = () => {
                 <label className="text-xs font-semibold text-gray-700 block mb-1">
                   Lokasi Terakhir / Ditemukan
                 </label>
-                <input
-                  type="text"
-                  value={editLokasi}
-                  onChange={(e) => setEditLokasi(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                <LocationCombobox
+                  area={editLokasiArea}
+                  detail={editLokasiDetail}
+                  onAreaChange={setEditLokasiArea}
+                  onDetailChange={setEditLokasiDetail}
+                  compact
+                  required
                 />
               </div>
 

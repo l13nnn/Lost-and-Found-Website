@@ -7,6 +7,7 @@ const KlaimModel = require('../models/klaimModel');
 const UserModel = require('../models/userModel');
 const RoleModel = require('../models/roleModel');
 const { successResponse, errorResponse } = require('../utils/response');
+const { normalizeFullLocation } = require('../utils/locationHelper');
 
 const removeFile = (filePath) => {
   if (!filePath) return;
@@ -228,7 +229,9 @@ const AdminController = {
       if (jenis_laporan !== undefined) updateData.jenis_laporan = jenis_laporan;
       if (nama_barang !== undefined) updateData.nama_barang = nama_barang;
       if (kategori !== undefined) updateData.kategori = kategori;
-      if (lokasi_kejadian !== undefined) updateData.lokasi_kejadian = lokasi_kejadian;
+      if (lokasi_kejadian !== undefined) {
+        updateData.lokasi_kejadian = normalizeFullLocation(lokasi_kejadian) || String(lokasi_kejadian || '').trim();
+      }
       if (tanggal_kejadian !== undefined) updateData.tanggal_kejadian = tanggal_kejadian;
       if (deskripsi !== undefined) updateData.deskripsi = deskripsi;
       if (status_barang !== undefined) updateData.status_barang = status_barang;
@@ -474,8 +477,12 @@ const AdminController = {
       await KlaimModel.updateStatus(id, status_klaim || klaim.status_klaim, catatan_admin);
 
       if ((status_klaim === 'selesai' || status_klaim === 'diverifikasi') && sync_laporan !== false) {
+        const nextReportStatus =
+          klaim.jenis_laporan === 'hilang' && status_klaim === 'diverifikasi'
+            ? 'ditemukan'
+            : 'dikembalikan';
         await LaporanModel.update(klaim.id_laporan, {
-          status_barang: 'dikembalikan'
+          status_barang: nextReportStatus
         });
       }
 

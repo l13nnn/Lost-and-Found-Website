@@ -12,6 +12,7 @@ const { authenticate } = require('../middlewares/authMiddleware');
 const upload = require('../middlewares/upload');
 
 router.get('/', LaporanController.getAll);
+router.get('/locations', LaporanController.getLocations);
 
 router.get('/:id', LaporanController.getById);
 

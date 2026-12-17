@@ -637,7 +637,7 @@ export const AdminDashboardContent: React.FC = () => {
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
-            Selamat Datang, {adminName}
+            Selamat Datang, {adminName}!
           </h1>
           <p className="mt-1 text-sm text-gray-500 max-w-2xl">
             Pantau statistik laporan barang dan verifikasi kode tiket pengambilan dari siswa secara langsung.

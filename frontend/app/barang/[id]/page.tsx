@@ -28,8 +28,14 @@ export interface LaporanDetail {
 }
 
 interface ClaimResult {
-  ticket_number: string;
+  interaction_type?: 'info_temuan' | 'klaim' | string;
+  ticket_number: string | null;
+  reference_code?: string;
   pesan_klaim: string;
+  pelapor?: {
+    nama?: string;
+    email?: string | null;
+  };
   kontak_resmi_sekolah?: {
     petugas?: string;
     email?: string;
@@ -152,9 +158,10 @@ export default function BarangDetailPage({ params }: PageProps) {
   };
 
   const handleOpenClaimModal = () => {
+    if (isOwner) return;
     setClaimError(null);
     setClaimResult(null);
-    if (!claimMessage && laporan) {
+    if (laporan) {
       if (laporan.jenis_laporan === 'hilang') {
         setClaimMessage(`Halo, saya memiliki informasi terkait barang "${laporan.nama_barang}" yang dilaporkan hilang.`);
       } else {
@@ -200,12 +207,26 @@ export default function BarangDetailPage({ params }: PageProps) {
         throw new Error(json?.message || 'Gagal mengirim pesan klaim.');
       }
 
-      const returnedTicket = json.data?.ticket_number || json.data?.nomor_tiket || `TKT-${Date.now()}-${id}`;
-      setClaimResult(json.data || {
-        ticket_number: returnedTicket,
-        pesan_klaim: claimMessage,
-        instruksi: 'Permintaan Anda telah dicatat di sistem admin. Silakan hubungi bagian Tata Usaha / Kesiswaan sekolah.',
-      });
+      const isFoundInfo = laporan?.jenis_laporan === 'hilang';
+      const returnedTicket = isFoundInfo
+        ? null
+        : json.data?.ticket_number || json.data?.nomor_tiket || `TKT-${Date.now()}-${id}`;
+
+      setClaimResult(
+        json.data
+          ? {
+              ...json.data,
+              ticket_number: isFoundInfo ? null : json.data.ticket_number || json.data.nomor_tiket || returnedTicket,
+            }
+          : {
+              interaction_type: isFoundInfo ? 'info_temuan' : 'klaim',
+              ticket_number: returnedTicket,
+              pesan_klaim: claimMessage,
+              instruksi: isFoundInfo
+                ? 'Informasi temuan Anda telah dicatat di sistem admin. Jika barang sudah diamankan, silakan titipkan ke Ruang Guru / Pos Satpam SMK Tri Ratna.'
+                : 'Permintaan Anda telah dicatat di sistem admin. Silakan hubungi bagian Tata Usaha / Kesiswaan sekolah.',
+            }
+      );
     } catch (err: unknown) {
       setClaimError(err instanceof Error ? err.message : 'Terjadi kesalahan saat mengirim klaim.');
     } finally {
@@ -214,7 +235,8 @@ export default function BarangDetailPage({ params }: PageProps) {
   };
 
   const imageUrl = laporan ? getImageUrl(laporan.foto_barang) : null;
-  const isOwner = Boolean(currentUserId && laporan && currentUserId === laporan.id_user);
+  const isOwner = Boolean(currentUserId && laporan && Number(currentUserId) === Number(laporan.id_user));
+  const isLostReport = laporan?.jenis_laporan === 'hilang';
 
   return (
     <div className="min-h-screen bg-gray-50/60 flex flex-col">
@@ -431,28 +453,55 @@ export default function BarangDetailPage({ params }: PageProps) {
                     </div>
                   </div>
 
-                  <div className="mt-8 pt-4 border-t border-gray-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={handleOpenClaimModal}
-                      className="flex-1 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-all duration-150 shadow-sm shadow-blue-500/20 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                      </svg>
-                      <span>
-                        {laporan.jenis_laporan === 'hilang'
-                          ? 'Beri Informasi Temuan'
-                          : 'Klaim Barang Ini'}
-                      </span>
-                    </button>
+                  <div className="mt-8 pt-4 border-t border-gray-100 space-y-3">
+                    {isOwner ? (
+                      <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="text-xs text-amber-900 space-y-0.5">
+                          <p className="font-bold">Laporan Ini Dibuat Oleh Anda</p>
+                          <p className="text-amber-800/90">
+                            Anda tidak dapat mengklaim atau mengirim info temuan pada laporan sendiri.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Link
+                            href="/laporan-saya"
+                            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-all shadow-xs text-center"
+                          >
+                            Kelola di Laporan Saya
+                          </Link>
+                          <Link
+                            href="/dashboard"
+                            className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-xs transition-all text-center"
+                          >
+                            Kembali
+                          </Link>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleOpenClaimModal}
+                          className="flex-1 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-all duration-150 shadow-sm shadow-blue-500/20 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                          </svg>
+                          <span>
+                            {isLostReport
+                              ? 'Beri Informasi Temuan'
+                              : 'Klaim Barang Ini'}
+                          </span>
+                        </button>
 
-                    <Link
-                      href="/dashboard"
-                      className="px-6 py-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-sm transition-all text-center"
-                    >
-                      Kembali
-                    </Link>
+                        <Link
+                          href="/dashboard"
+                          className="px-6 py-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-sm transition-all text-center"
+                        >
+                          Kembali
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -461,14 +510,14 @@ export default function BarangDetailPage({ params }: PageProps) {
         )}
       </main>
 
-      {isClaimModalOpen && (
+      {isClaimModalOpen && !isOwner && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-gray-100 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-gray-100">
               <div>
                 <h3 className="text-lg font-bold text-gray-900">
-                  {laporan?.jenis_laporan === 'hilang'
-                    ? 'Beri Informasi Barang'
+                  {isLostReport
+                    ? 'Beri Informasi Temuan'
                     : 'Klaim Kepemilikan Barang'}
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
@@ -493,68 +542,101 @@ export default function BarangDetailPage({ params }: PageProps) {
             )}
 
             {claimResult ? (
-              <div className="py-6 text-center space-y-4">
-                <div className="w-14 h-14 rounded-full bg-green-50 text-green-600 flex items-center justify-center mx-auto">
-                  <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                </div>
-
-                <div>
-                  <h4 className="text-base font-bold text-gray-900">Permintaan Telah Dicatat</h4>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Silakan simpan nomor tiket ini untuk verifikasi langsung di sekolah.
-                  </p>
-                </div>
-
-                <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-2xl inline-flex flex-col items-center gap-1.5 max-w-full">
-                  <span className="text-[11px] font-bold text-blue-900 uppercase tracking-wider">
-                    Nomor Tiket Pengambilan (Tersambung ke Admin)
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-extrabold text-blue-700 text-base sm:text-lg select-all">
-                      {claimResult.ticket_number}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (typeof window !== 'undefined' && claimResult.ticket_number) {
-                          navigator.clipboard.writeText(claimResult.ticket_number);
-                          setIsTicketCopied(true);
-                          setTimeout(() => setIsTicketCopied(false), 2000);
-                        }
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-xs font-semibold text-blue-600 hover:bg-blue-50 transition-colors shadow-xs cursor-pointer"
-                      title="Salin nomor tiket"
-                    >
-                      {isTicketCopied ? 'Tersalin!' : 'Salin'}
-                    </button>
+              claimResult.interaction_type === 'info_temuan' || isLostReport || !claimResult.ticket_number ? (
+                <div className="py-6 text-center space-y-4">
+                  <div className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+                    <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
                   </div>
-                </div>
 
-                <div className="text-left text-xs text-gray-600 bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-1.5">
-                  <p className="font-semibold text-blue-900">Langkah Selanjutnya:</p>
-                  <p>1. Datangi Ruang Guru / Tata Usaha SMK Tri Ratna.</p>
-                  <p>2. Tunjukkan nomor tiket di atas kepada petugas piket.</p>
-                  <p>3. Cocokkan ciri barang untuk verifikasi serah terima.</p>
-                </div>
+                  <div>
+                    <h4 className="text-base font-bold text-gray-900">Informasi Temuan Terkirim</h4>
+                    <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                      Terima kasih telah membantu! Informasi Anda telah dicatat dan diteruskan ke admin serta pembuat laporan.
+                    </p>
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsClaimModalOpen(false)}
-                  className="w-full mt-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 transition-colors"
-                >
-                  Selesai
-                </button>
-              </div>
+                  <div className="text-left text-xs text-gray-600 bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-1.5">
+                    <p className="font-semibold text-blue-900">Langkah Selanjutnya:</p>
+                    <p>1. Jika barang fisiknya sudah Anda amankan, silakan titipkan ke Ruang Guru / Pos Satpam SMK Tri Ratna.</p>
+                    <p>2. Sebutkan nama barang yang ditemukan agar petugas piket dapat menghubungkan dengan pemiliknya.</p>
+                    <p>3. Admin atau pelapor akan menindaklanjuti melalui kontak yang Anda cantumkan.</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsClaimModalOpen(false)}
+                    className="w-full mt-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 transition-colors cursor-pointer"
+                  >
+                    Selesai
+                  </button>
+                </div>
+              ) : (
+                <div className="py-6 text-center space-y-4">
+                  <div className="w-14 h-14 rounded-full bg-green-50 text-green-600 flex items-center justify-center mx-auto">
+                    <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                  </div>
+
+                  <div>
+                    <h4 className="text-base font-bold text-gray-900">Tiket Klaim Berhasil Dibuat</h4>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Silakan simpan nomor tiket ini untuk verifikasi langsung di sekolah.
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-2xl inline-flex flex-col items-center gap-1.5 max-w-full">
+                    <span className="text-[11px] font-bold text-blue-900 uppercase tracking-wider">
+                      Nomor Tiket Pengambilan
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-extrabold text-blue-700 text-base sm:text-lg select-all">
+                        {claimResult.ticket_number}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof window !== 'undefined' && claimResult.ticket_number) {
+                            navigator.clipboard.writeText(claimResult.ticket_number);
+                            setIsTicketCopied(true);
+                            setTimeout(() => setIsTicketCopied(false), 2000);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-xs font-semibold text-blue-600 hover:bg-blue-50 transition-colors shadow-xs cursor-pointer"
+                        title="Salin nomor tiket"
+                      >
+                        {isTicketCopied ? 'Tersalin!' : 'Salin'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="text-left text-xs text-gray-600 bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-1.5">
+                    <p className="font-semibold text-blue-900">Langkah Selanjutnya:</p>
+                    <p>1. Datangi Ruang Guru / Tata Usaha SMK Tri Ratna.</p>
+                    <p>2. Tunjukkan nomor tiket di atas kepada petugas piket.</p>
+                    <p>3. Cocokkan ciri barang untuk verifikasi serah terima.</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsClaimModalOpen(false)}
+                    className="w-full mt-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 transition-colors cursor-pointer"
+                  >
+                    Selesai
+                  </button>
+                </div>
+              )
             ) : (
               <form onSubmit={handleSubmitClaim} className="space-y-4 py-4">
                 <div>
                   <label className="text-xs font-semibold text-gray-700 block mb-1">
-                    Nama Anda (Opsional)
+                    Nama <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
+                    required
                     value={claimName}
                     onChange={(e) => setClaimName(e.target.value)}
                     placeholder="Contoh: Budi Santoso"
@@ -564,10 +646,11 @@ export default function BarangDetailPage({ params }: PageProps) {
 
                 <div>
                   <label className="text-xs font-semibold text-gray-700 block mb-1">
-                    Nomor WhatsApp / Kontak (Opsional)
+                    Kontak / Email <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
+                    required
                     value={claimContact}
                     onChange={(e) => setClaimContact(e.target.value)}
                     placeholder="Contoh: 081234567890"
@@ -577,14 +660,21 @@ export default function BarangDetailPage({ params }: PageProps) {
 
                 <div>
                   <label className="text-xs font-semibold text-gray-700 block mb-1">
-                    Keterangan / Bukti Ciri Khusus <span className="text-red-500">*</span>
+                    {isLostReport
+                      ? 'Informasi Lokasi / Kondisi Temuan'
+                      : 'Keterangan / Bukti Ciri Khusus'}{' '}
+                    <span className="text-red-500">*</span>
                   </label>
                   <textarea
                     rows={4}
                     required
                     value={claimMessage}
                     onChange={(e) => setClaimMessage(e.target.value)}
-                    placeholder="Jelaskan ciri khusus barang (seperti warna detail, nomor seri, isi, stiker) untuk membuktikan kepemilikan."
+                    placeholder={
+                      isLostReport
+                        ? 'Jelaskan di mana dan kapan Anda melihat/menemukan barang ini, kondisinya, atau apakah sudah dititipkan di Ruang Guru / Pos Satpam.'
+                        : 'Jelaskan ciri khusus barang (seperti warna detail, nomor seri, isi, stiker) untuk membuktikan kepemilikan.'
+                    }
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 resize-y"
                   />
                 </div>
@@ -614,7 +704,11 @@ export default function BarangDetailPage({ params }: PageProps) {
                         />
                       </svg>
                     )}
-                    <span>Kirim Permintaan</span>
+                    <span>
+                      {isLostReport
+                        ? 'Kirim Informasi Temuan'
+                        : 'Kirim Permintaan Klaim'}
+                    </span>
                   </button>
                 </div>
               </form>

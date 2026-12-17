@@ -207,6 +207,13 @@ const LaporanModel = {
   async delete(id_laporan) {
     const [result] = await pool.query('DELETE FROM `laporan` WHERE `id_laporan` = ?', [id_laporan]);
     return result.affectedRows;
+  },
+
+  async getDistinctLocations() {
+    const [rows] = await pool.query(
+      "SELECT DISTINCT `lokasi_kejadian` FROM `laporan` WHERE `lokasi_kejadian` IS NOT NULL AND TRIM(`lokasi_kejadian`) != ''"
+    );
+    return rows.map((row) => row.lokasi_kejadian);
   }
 };
 
